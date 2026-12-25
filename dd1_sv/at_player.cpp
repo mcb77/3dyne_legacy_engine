@@ -64,7 +64,7 @@ typedef struct at_player_s
 	bool_t		ev_valid;
 	fp_t		ev_lon, ev_lat, ev_speed;
 	fp_t		ev_strafespeed;
-	int		ev_shoot, ev_use, ev_jump;
+	int		ev_shoot, ev_use, ev_jump, ev_weapon;
 
 	// current
 	fp_t		lon, lat, speed, strafespeed;
@@ -740,6 +740,7 @@ static void UnpackEventPlayer( ati_t *atif, unique_t id, eventType type, byte_it
 	player->ev_shoot = ByteIter_Unpacki( bi );
 	player->ev_use = ByteIter_Unpacki( bi );
 	player->ev_jump = ByteIter_Unpacki( bi );
+	player->ev_weapon = ByteIter_Unpacki( bi );
 
 	player->ev_valid = true;
 	player->has_human_input = true;
@@ -1067,6 +1068,158 @@ static void PlayerCollide_func( ati_t *self, ati_t *other )
 }
 
 
+static ati_t *sg_hit_victim = NULL;
+
+static bool_t ShotgunCheck_func( ati_t *self, ati_t *other )
+{
+	if ( other != self && !strcmp( other->ati_obj->type, "player" ) )
+	{
+		sg_hit_victim = other;
+		return true;
+	}
+	return false;
+}
+
+static void PlayerFireShotgun( ati_t *atif, at_player_t *player )
+{
+	const int	NUM_PELLETS = 10;
+	const fp_t	MAX_RANGE = 1400.0f;
+	vec3d_t		fwd, up_ref = { 0.0f, 1.0f, 0.0f }, right, up;
+	ati_t		*victims[NUM_PELLETS];
+	int		victim_hits[NUM_PELLETS];
+	vec3d_t		victim_pos[NUM_PELLETS];
+	int		num_victims = 0;
+	int		wall_puffs = 0;
+	int		i;
+
+	// Emit booming shotgun sound gfx at shooter
+	{
+		byte_iter_t frm;
+		PackFrame_Begin( bi_out, &frm );
+		ByteIter_Packi( &frm, UNIQUE_INVALIDE );
+		ByteIter_Packi( &frm, eventType_client_gfx_create );
+		ByteIter_Packi( &frm, gfxStyle_shotgun_fire );
+		ByteIter_Pack3fv( &frm, player->origin );
+		PackFrame_End( bi_out, &frm );
+	}
+
+	Vec3dCopy( fwd, player->dir );
+	Vec3dUnify( fwd );
+	Vec3dCrossProduct( right, fwd, up_ref );
+	if ( Vec3dLen( right ) < 0.01f )
+	{
+		Vec3dInit( right, 1.0f, 0.0f, 0.0f );
+	}
+	else
+	{
+		Vec3dUnify( right );
+	}
+	Vec3dCrossProduct( up, right, fwd );
+	Vec3dUnify( up );
+
+	for ( i = 0; i < NUM_PELLETS; i++ )
+	{
+		fp_t		spread_x = ( ( ( rand() % 2001 ) / 1000.0f ) - 1.0f ) * 0.085f;
+		fp_t		spread_y = ( ( ( rand() % 2001 ) / 1000.0f ) - 1.0f ) * 0.055f;
+		vec3d_t		pdir, seg_org, hit_pos;
+		const fp_t	SEG_LEN = 256.0f;
+		fp_t		traveled = 0.0f;
+
+		Vec3dCopy( pdir, fwd );
+		Vec3dMA( pdir, spread_x, right, pdir );
+		Vec3dMA( pdir, spread_y, up, pdir );
+		Vec3dUnify( pdir );
+
+		Vec3dCopy( seg_org, player->origin );
+		while ( traveled < MAX_RANGE )
+		{
+			fp_t step_len = ( MAX_RANGE - traveled < SEG_LEN ) ? ( MAX_RANGE - traveled ) : SEG_LEN;
+			fp_t u_wall = L_TraceClipLineMove( seg_org, pdir, step_len );
+			sg_hit_victim = NULL;
+			fp_t u_obj = L_CollideMapClipLine( atif, seg_org, pdir, step_len, ShotgunCheck_func );
+
+			if ( sg_hit_victim && u_obj >= 0.0f && u_obj < u_wall && u_obj < 0.99f )
+			{
+				Vec3dMA( hit_pos, u_obj * step_len, pdir, seg_org );
+
+				int k;
+				for ( k = 0; k < num_victims; k++ )
+				{
+					if ( victims[k] == sg_hit_victim )
+						break;
+				}
+				if ( k == num_victims )
+				{
+					victims[num_victims] = sg_hit_victim;
+					victim_hits[num_victims] = 1;
+					Vec3dCopy( victim_pos[num_victims], hit_pos );
+					num_victims++;
+				}
+				else
+				{
+					victim_hits[k]++;
+				}
+
+				if ( victim_hits[k] <= 3 )
+				{
+					byte_iter_t frm;
+					PackFrame_Begin( bi_out, &frm );
+					ByteIter_Packi( &frm, UNIQUE_INVALIDE );
+					ByteIter_Packi( &frm, eventType_client_gfx_create );
+					ByteIter_Packi( &frm, gfxStyle_shotgun_blood );
+					ByteIter_Pack3fv( &frm, hit_pos );
+					PackFrame_End( bi_out, &frm );
+				}
+				break;
+			}
+			else if ( u_wall < 0.99f )
+			{
+				if ( wall_puffs < 5 )
+				{
+					Vec3dMA( hit_pos, u_wall * step_len - 4.0f, pdir, seg_org );
+					byte_iter_t frm;
+					PackFrame_Begin( bi_out, &frm );
+					ByteIter_Packi( &frm, UNIQUE_INVALIDE );
+					ByteIter_Packi( &frm, eventType_client_gfx_create );
+					ByteIter_Packi( &frm, gfxStyle_shotgun_hit );
+					ByteIter_Pack3fv( &frm, hit_pos );
+					PackFrame_End( bi_out, &frm );
+					wall_puffs++;
+				}
+				break;
+			}
+
+			Vec3dMA( seg_org, step_len, pdir, seg_org );
+			traveled += step_len;
+		}
+	}
+
+	// Apply accumulated pellet damage & knockback per hit victim
+	for ( i = 0; i < num_victims; i++ )
+	{
+		vec3d_t		kill_origin;
+		vec3d_t		rel_min = { -64, -64, -64 };
+		vec3d_t		rel_max = {  64,  64,  64 };
+		fp_t		damage = 16.0f * (fp_t)victim_hits[i];
+
+		// Place kill center slightly in front of victim toward shooter so knockback pushes away from gun
+		Vec3dMA( kill_origin, -24.0f, fwd, victim_pos[i] );
+		victims[i]->ftbl->Hurt( victims[i], atif, kill_origin, damage + 24.0f );
+
+		// Notify client proxy killbox so blood/gib burst triggers on overkill
+		{
+			byte_iter_t frm;
+			PackFrame_Begin( bi_out, &frm );
+			ByteIter_Packi( &frm, UNIQUE_INVALIDE );
+			ByteIter_Packi( &frm, eventType_client_proxy_killbox );
+			ByteIter_Pack3fv( &frm, kill_origin );
+			ByteIter_Pack3fv( &frm, rel_min );
+			ByteIter_Pack3fv( &frm, rel_max );
+			PackFrame_End( bi_out, &frm );
+		}
+	}
+}
+
 static void RunPlayer( ati_t *atif, atiRun run )
 {
 	at_player_t	*player;
@@ -1141,29 +1294,33 @@ static void RunPlayer( ati_t *atif, atiRun run )
 		}
 		if ( player->ev_shoot )
 		{
-			// shoots every 500 msec
-			if ( sv_time - player->time_last_shoot > 500 && !player->is_dead )
+			if ( player->ev_weapon == 1 )
 			{
-				unique_t	id_rocket;
-				hobj_t		*obj_rocket;
-
-//				__named_message( "shoot accepted\n" );
-				
-				id_rocket = g_api.Map_GetUniqueID();
-				obj_rocket = EasyNewClassFromID( "rocket", id_rocket );
-				EasyNewVec3d( obj_rocket, "origin", player->origin );
-				EasyNewVec3d( obj_rocket, "dir", player->dir );
-				EasyNewClsref( obj_rocket, "owner", atif->ati_obj );
-				
-				L_SpawnTmpObject( obj_rocket, ATI_CreateRocket );
-
-				player->time_last_shoot = sv_time;
-				
-				
+				// Shotgun: 10-pellet spread blast every 750 msec
+				if ( sv_time - player->time_last_shoot > 750 && !player->is_dead )
+				{
+					PlayerFireShotgun( atif, player );
+					player->time_last_shoot = sv_time;
+				}
 			}
 			else
 			{
-//				__named_message( "shoot ignored\n" );
+				// Rocket launcher: shoots every 500 msec
+				if ( sv_time - player->time_last_shoot > 500 && !player->is_dead )
+				{
+					unique_t	id_rocket;
+					hobj_t		*obj_rocket;
+
+					id_rocket = g_api.Map_GetUniqueID();
+					obj_rocket = EasyNewClassFromID( "rocket", id_rocket );
+					EasyNewVec3d( obj_rocket, "origin", player->origin );
+					EasyNewVec3d( obj_rocket, "dir", player->dir );
+					EasyNewClsref( obj_rocket, "owner", atif->ati_obj );
+					
+					L_SpawnTmpObject( obj_rocket, ATI_CreateRocket );
+
+					player->time_last_shoot = sv_time;
+				}
 			}
 		}
 		if ( player->ev_jump )

@@ -309,8 +309,15 @@ typedef struct gc_state_s
 	bool_t		i_use;
 	bool_t		i_jump;
 	bool_t		i_shoot;
+	int		i_weapon;	// 0 = rocket launcher, 1 = shotgun
 	fp_t		i_speed;
 	fp_t		i_strafespeed;
+
+	// first-person viewmodel animation state
+	msec_t		vm_fire_time;
+	msec_t		vm_swap_time;
+	int		vm_last_weapon;
+	fp_t		vm_bob_phase;
 
 } gc_state_t;
 

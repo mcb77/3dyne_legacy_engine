@@ -64,4 +64,22 @@ void CL_CreateGfxFromEvent( byte_iter_t *bi )
 		expl = CL_CreateExplosion( origin, explosionStyle_teleport_recv );
 		U_ListInsertAtHead( &cl_ati_wakeup_list, expl );
 	}
+	else if ( gfx_style == gfxStyle_shotgun_fire )
+	{
+		g_api.SND_AddJobByName( "sound.shot", SND_TYPE_NORMAL, 4, origin );
+	}
+	else if ( gfx_style == gfxStyle_shotgun_hit )
+	{
+		cl_ati_t	*expl;
+
+		expl = CL_CreateExplosion( origin, explosionStyle_stardust );
+		U_ListInsertAtHead( &cl_ati_wakeup_list, expl );
+	}
+	else if ( gfx_style == gfxStyle_shotgun_blood )
+	{
+		cl_ati_t	*expl;
+
+		expl = CL_CreateExplosion( origin, explosionStyle_blood1 );
+		U_ListInsertAtHead( &cl_ati_wakeup_list, expl );
+	}
 }

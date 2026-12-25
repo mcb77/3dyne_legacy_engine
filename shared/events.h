@@ -183,6 +183,9 @@ typedef enum
 	gfxStyle_none,
 	gfxStyle_teleport_send,
 	gfxStyle_teleport_recv,
+	gfxStyle_shotgun_fire,
+	gfxStyle_shotgun_hit,
+	gfxStyle_shotgun_blood,
 
 	gfxStyle_num
 } gfxStyle;

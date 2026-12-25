@@ -633,6 +633,16 @@ int g_main( int argc, char* argv[] )
 		}
 	}
 
+	{
+		ib_file_t *h_sg = IB_Open( "models/shotgun1.d/resources.hobj" );
+		if ( h_sg )
+		{
+			IB_Close( h_sg );
+			__named_message( "add resources: models/shotgun1.d/resources.hobj\n" );
+			G_ResourceFromClass( g_rs, "models/shotgun1.d/resources.hobj" );
+		}
+	}
+
 	__named_message( "add resources: models/rocket1.d/resources.hobj\n" );
 	G_ResourceFromClass( g_rs, "models/rocket1.d/resources.hobj" );
 

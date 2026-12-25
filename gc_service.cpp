@@ -754,6 +754,7 @@ void GC_InputToBuffer( gc_state_t *state, byte_iter_t *bi )
 	ByteIter_Packi( &frm, gc_state->i_shoot );
 	ByteIter_Packi( &frm, gc_state->i_use );
 	ByteIter_Packi( &frm, gc_state->i_jump );
+	ByteIter_Packi( &frm, gc_state->i_weapon );
 	PackFrame_End( bi, &frm );
 }
 
@@ -1795,6 +1796,47 @@ void GC_ClientInputUpdate()
 
 	if( (!strcmp( menupage, "none" )) && (!gc_state->gc_is_single) && (!gc_state->gc_has_server_connection) && (!gc_state->gc_is_public_server) )
 		SHI_SensibleUpdate( keventlist ); // in this state show menu on every keypress
+
+	// Direct weapon selection BEFORE SHI_Update (which clears keventlist[k].sym!)
+	if ( !gc_isshell && !strcmp( menupage, "none" ) )
+	{
+		int ev_n = (int)keventlist[0].sym;
+		int k;
+		for ( k = 1; k < ev_n; k++ )
+		{
+			if ( !keventlist[k].sym || keventlist[k].type != SYMTYPE_PRESS )
+				continue;
+			int new_w = gc_state->i_weapon;
+			bool_t matched = false;
+			if ( keventlist[k].sym == '1' )
+			{
+				new_w = 0;
+				matched = true;
+			}
+			else if ( keventlist[k].sym == '2' )
+			{
+				new_w = 1;
+				matched = true;
+			}
+			else if ( keventlist[k].sym == GSK_BUTTON4 || keventlist[k].sym == GSK_BUTTON5 )
+			{
+				new_w = 1 - gc_state->i_weapon;
+				matched = true;
+			}
+
+			if ( matched )
+			{
+				keventlist[k].sym = (gs_ksym)0;
+				if ( new_w != gc_state->i_weapon )
+				{
+					gc_state->i_weapon = new_w;
+					gc_state->vm_swap_time = ms_rfbegin;
+					SHV_Printf( "weapon: %s\n", ( new_w == 1 ) ? "Shotgun" : "Rocket Launcher" );
+				}
+			}
+		}
+	}
+
 	SHI_Update( keventlist );
 
 	
@@ -2041,6 +2083,136 @@ void GC_DoRFDraw()
 					for ( i = 0; i < gc_state->cl.ri_model_num; i++ )
 					{
 						G_DrawModel( gc_state->cl.ri_models[i]->md->cs_root );
+					}
+				}
+
+				//
+				// draw first-person weapon viewmodel in camera-local space
+				//
+				if ( j == 1 && ri_vplayer )
+				{
+					static bool_t		vm_init = false;
+					static md_coordsys_t	vm_cs[2];
+					static md_submodel_t	vm_sm[2];
+					static u_list_t		vm_list[2];
+
+					if ( !vm_init )
+					{
+						const char *sub_names[2] = { "submd.rlaunch1.main", "submd.shotgun1.main" };
+						const char *tex_names[2] = { "gltex.rlaunch1.skin", "gltex.shotgun1.skin" };
+						int wi;
+						for ( wi = 0; wi < 2; wi++ )
+						{
+							memset( &vm_cs[wi], 0, sizeof( md_coordsys_t ) );
+							memset( &vm_sm[wi], 0, sizeof( md_submodel_t ) );
+							vm_sm[wi].res_submd = G_ResourceSearch( g_rs, sub_names[wi] );
+							vm_sm[wi].res_gltex = G_ResourceSearch( g_rs, tex_names[wi] );
+							if ( wi == 0 )
+							{
+								Vec3dInit( vm_sm[wi].scale, -30.0f, 30.0f, 30.0f );
+								vm_sm[wi].yaw = 90.0f;
+							}
+							else
+							{
+								Vec3dInit( vm_sm[wi].scale, 36.0f, 36.0f, 36.0f );
+								vm_sm[wi].yaw = 0.0f;
+							}
+							U_InitList( &vm_list[wi] );
+							if ( vm_sm[wi].res_submd )
+							{
+								U_ListInsertAtHead( &vm_list[wi], &vm_sm[wi] );
+								vm_cs[wi].submodel_list = &vm_list[wi];
+							}
+						}
+						vm_init = true;
+					}
+
+					int w = ( gc_state->i_weapon == 1 && vm_sm[1].res_submd ) ? 1 : 0;
+					msec_t fire_cd = ( w == 1 ) ? 750 : 500;
+					if ( gc_state->i_shoot && ( ms_rfbegin - gc_state->vm_fire_time > fire_cd ) )
+					{
+						gc_state->vm_fire_time = ms_rfbegin;
+					}
+
+					// Walk bob
+					fp_t move_mag = fabs( gc_state->i_speed ) + fabs( gc_state->i_strafespeed );
+					if ( move_mag > 10.0f )
+					{
+						gc_state->vm_bob_phase += ( ms_rfdelta * 0.001f ) * 9.5f;
+					}
+					fp_t bob_amp = ( move_mag > 10.0f ) ? 1.0f : 0.12f;
+					fp_t bob_x = cos( gc_state->vm_bob_phase ) * 0.9f * bob_amp;
+					fp_t bob_y = -fabs( sin( gc_state->vm_bob_phase ) ) * 1.1f * bob_amp;
+
+					// Fire recoil + shotgun pump-action tilt
+					fp_t kick_z = 0.0f, kick_pitch = 0.0f, kick_roll = 0.0f;
+					msec_t fire_age = ms_rfbegin - gc_state->vm_fire_time;
+					if ( w == 0 && fire_age < 320 )
+					{
+						fp_t t = 1.0f - ( fire_age / 320.0f );
+						kick_z = -5.5f * t * t;
+						kick_pitch = -10.0f * t * t;
+					}
+					else if ( w == 1 && fire_age < 620 )
+					{
+						if ( fire_age < 220 )
+						{
+							fp_t t = 1.0f - ( fire_age / 220.0f );
+							kick_z = -6.5f * t;
+							kick_pitch = -18.0f * t;
+						}
+						else
+						{
+							// Pump-action rack tilt & roll!
+							fp_t pt = ( fire_age - 220.0f ) / 400.0f;
+							fp_t wave = sin( pt * M_PI );
+							kick_z = -2.2f * wave;
+							kick_pitch = -12.0f * wave;
+							kick_roll = -14.0f * wave;
+						}
+					}
+
+					// Weapon swap drop/raise
+					fp_t swap_y = 0.0f;
+					msec_t swap_age = ms_rfbegin - gc_state->vm_swap_time;
+					if ( swap_age < 220 )
+					{
+						fp_t st = 1.0f - ( swap_age / 220.0f );
+						swap_y = -14.0f * st * st;
+					}
+
+					if ( vm_cs[w].submodel_list )
+					{
+						vec3d_t		vm_org;
+						vec3d_t		vm_axis[3];
+						matrix3_t	id_mat = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
+						vec3d_t		zero_org = { 0, 0, 0 };
+
+						if ( w == 0 )
+							Vec3dInit( vm_org, 13.5f + bob_x, -12.5f + bob_y + swap_y, 32.0f + kick_z );
+						else
+							Vec3dInit( vm_org, 11.5f + bob_x, -10.5f + bob_y + swap_y, 31.0f + kick_z );
+
+						// Weapon model muzzle is +X, top is +Y: roll pitches muzzle up, pitch rolls around barrel, yaw aims +Z
+						Matrix3SetupRotate( vm_axis, -kick_pitch * D2R, kick_roll * D2R, -93.0f * D2R );
+						G_SetupModel( &vm_cs[w], vm_org, vm_axis );
+
+						R_BE_SetVertexMatrix( &id_mat );
+						R_BE_SetVertexOrigin( zero_org );
+
+						glClearDepth( 0.0 );
+						glClear( GL_DEPTH_BUFFER_BIT );
+						glEnable( GL_DEPTH_TEST );
+						glDepthFunc( GL_GEQUAL );
+						glDepthMask( GL_TRUE );
+						glDisable( GL_BLEND );
+						glTexEnvi( GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE );
+
+						G_DrawModel( &vm_cs[w] );
+
+						// Restore world view matrix & origin
+						R_BE_SetVertexMatrix( &render_matrix );
+						R_BE_SetVertexOrigin( ri_vplayer->origin );
 					}
 				}
 			}

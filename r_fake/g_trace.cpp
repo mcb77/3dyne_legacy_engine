@@ -42,7 +42,7 @@
 #undef near
 #endif
 
-#define TRACE_MAX_MAPOBJECTS		( 128 )
+#define TRACE_MAX_MAPOBJECTS		( 4096 )
 
 static int		 mobjnum;
 static int		 testnum;
