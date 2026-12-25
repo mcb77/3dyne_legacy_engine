@@ -138,7 +138,7 @@ void R_InitGL_rendering( void )
 	glDisable( GL_BLEND );
 #endif
 	
-//	glViewport( 0, 0, (GLint)size_x->ivalue, (GLint)size_y->ivalue );
+	glViewport( 0, 0, (GLint)size_x->ivalue, (GLint)size_y->ivalue );
 
 	glMatrixMode( GL_PROJECTION );
 	glLoadIdentity();

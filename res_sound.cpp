@@ -126,7 +126,7 @@ res_sound_cache_t *Res_CacheInSound( res_sound_register_t *reg )
 	U_UnpackString( id, 4 );
 	if( memcmp( id, "fmt ", 4 ))
 	{
-		__warning( "'%s' is not fmt / with comment.\n" );
+		__warning( "'%s' is not fmt / with comment.\n", reg->path );
 		return NULL;
 	}
 	
@@ -135,7 +135,7 @@ res_sound_cache_t *Res_CacheInSound( res_sound_register_t *reg )
 
 	if( speed != 22050 )
 	{
-		__warning( "sampling speed of '%s' not 22050.\n" );
+		__warning( "sampling speed of '%s' not 22050.\n", reg->path );
 		return NULL;
 	}
 

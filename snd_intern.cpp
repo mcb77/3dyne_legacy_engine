@@ -251,6 +251,7 @@ void SND_InternStartUp()
 	printf( "ebsize: %d\n", ebsize );
 
 	ebuf = (samplepair_t *)MM_Malloc( ebsize );
+	memset( ebuf, 0, ebsize );
 	w_ofs = 0;
 
 	snd_echodelay = SHP_GetVar( "snd_echodelay" );

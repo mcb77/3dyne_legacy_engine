@@ -29,7 +29,7 @@
 #     Matthias C. Berger (mcb77@gmx.de) - initial API and implementation
 #     Simon Berger (simberger@gmail.com) - initial API and implementation
 #-------------------------------------------------------------------------------
-cmake_minimum_required( VERSION 3.10 )
+cmake_minimum_required( VERSION 3.12 )
 project( 3dyne_legacy_engine )
 
 set( CMAKE_CXX_STANDARD 17 )
@@ -42,12 +42,14 @@ set( CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}" )
 add_subdirectory( dd1_cl )
 add_subdirectory( dd1_sv )
 
-set( EXTLIBS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../3dyne_extlibs" )
 if( WIN32 )
   add_subdirectory( 3dyne_extlibs )
 else()
-  add_subdirectory( "${EXTLIBS_DIR}/jpeg-6b" "${CMAKE_BINARY_DIR}/extlibs/jpeg-6b" )
-  add_subdirectory( "${EXTLIBS_DIR}/bzip2-1.0.6" "${CMAKE_BINARY_DIR}/extlibs/bzip2-1.0.6" )
+  find_package( SDL2 REQUIRED )
+  find_package( JPEG REQUIRED )
+  find_package( BZip2 REQUIRED )
+  find_package( OpenGL REQUIRED )
+  find_package( Threads REQUIRED )
 endif()
 #set( CMAKE_CXX_FLAGS "-Wall" )
 #set( CMAKE_C_FLAGS "-Wall" )
@@ -68,15 +70,6 @@ if(WIN32)
   #set( SS_SRC r_wgl.cpp i_win32.cpp wgl_service.cpp i_vkmap.cpp )
   set( SS_SRC r_sdl )
 else()
-
-  include_directories(
-    "${EXTLIBS_DIR}/jpeg-6b"
-    "${EXTLIBS_DIR}/bzip2-1.0.6"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../build/sdl12/include"
-    "${EXTLIBS_DIR}/SDL-1.2.15/include"
-  )
-
-  find_library( SDL12_LIBRARY NAMES SDL SDL-1.2 libSDL-1.2.so.0 REQUIRED )
 
   string( TOLOWER "${CMAKE_SYSTEM_NAME}.${CMAKE_SYSTEM_PROCESSOR}" DD_HOST_SYSTEM )
   add_definitions( -DGL_LINKED -D__USE_IBASE -DS_INGAME -DUSE_SDL -DBHOSTSYSTEM="${DD_HOST_SYSTEM}" )
@@ -238,5 +231,5 @@ if(WIN32)
   
   target_link_libraries( dd jpeg bz2 ws2_32 opengl32 winmm SDL  )
 else()
-  target_link_libraries( dd dl m X11 pthread jpeg ${SDL12_LIBRARY} bz2 GL )
+  target_link_libraries( dd ${CMAKE_DL_LIBS} m Threads::Threads JPEG::JPEG SDL2::SDL2 BZip2::BZip2 OpenGL::GL )
 endif()

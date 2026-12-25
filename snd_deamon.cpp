@@ -219,7 +219,7 @@ int SND_AddJob( g_resource_t *res, int type, int pri, vec3d_t origin )
 	res_sound_cache_t	*s;
 	int		i;
 
-	if( !sst_isup )
+	if( !sst_isup || !res )
 		return 0;
 
 
