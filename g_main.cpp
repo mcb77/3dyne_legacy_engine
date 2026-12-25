@@ -623,6 +623,16 @@ int g_main( int argc, char* argv[] )
 		}
 	}
 
+	{
+		ib_file_t *h_gibs = IB_Open( "models/gibs.d/resources.hobj" );
+		if ( h_gibs )
+		{
+			IB_Close( h_gibs );
+			__named_message( "add resources: models/gibs.d/resources.hobj\n" );
+			G_ResourceFromClass( g_rs, "models/gibs.d/resources.hobj" );
+		}
+	}
+
 	__named_message( "add resources: models/rocket1.d/resources.hobj\n" );
 	G_ResourceFromClass( g_rs, "models/rocket1.d/resources.hobj" );
 

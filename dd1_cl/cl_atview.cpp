@@ -90,7 +90,8 @@ typedef struct cl_at_view_s
 	ri_sprite_t	ri_sprite;
 	ri_model_t	ri_model;
 	int		model_kind;
-	bool_t		model_running;
+	int		model_anim;
+	bool_t		gibbed_this_death;
 
 	// player hud
 	hud_player_t	hud;
@@ -276,6 +277,11 @@ static void RunView( cl_ati_t *atif )
 
 		vec3d_t		kill_center;
 
+		if ( !( view->u_move & playerMove_dead ) )
+		{
+			view->gibbed_this_death = false;
+		}
+
 		if ( CL_ProxyKillBoxMapTestPoint( view->origin, kill_center ) )
 		{
 			vec3d_t		shock_dir;
@@ -299,7 +305,9 @@ static void RunView( cl_ati_t *atif )
 				U_ListInsertAtHead( &cl_ati_wakeup_list, debris );
 			}
 
-			if ( view->u_move & playerMove_tribaldead )
+			sh_var_t *var_tg_gib = g_api.SH_GetVar( "cl_testguy" );
+			bool_t use_tg_gib = ( var_tg_gib && var_tg_gib->ivalue ) ? true : false;
+			if ( ( view->u_move & playerMove_tribaldead ) && !use_tg_gib )
 			{
 				for ( i = 0; i < 4; i++ )
 				{
@@ -312,6 +320,51 @@ static void RunView( cl_ati_t *atif )
 					debris = CL_CreateDebris( view->origin, v, (debrisStyle)(debrisStyle_tribalsmiliedead1+i) );
 					U_ListInsertAtHead( &cl_ati_wakeup_list, debris );				
 				}				
+			}
+			else if ( ( view->u_move & playerMove_tribaldead ) && use_tg_gib && !view->gibbed_this_death )
+			{
+				static const struct {
+					const char *submd;
+					const char *gltex;
+					fp_t scale;
+					fp_t y_ofs;
+				} gib_specs[] = {
+					// testguyX 3D armor pieces
+					{ "submd.testguyX.head",            "gltex.testguyX.skin", 16.0f,  10.0f },
+					{ "submd.testguyX.torso",           "gltex.testguyX.skin", 26.0f,  -8.0f },
+					{ "submd.testguyX.left_upper_arm",  "gltex.testguyX.skin", 18.0f,  -4.0f },
+					{ "submd.testguyX.right_upper_arm", "gltex.testguyX.skin", 18.0f,  -4.0f },
+					{ "submd.testguyX.left_upper_leg",  "gltex.testguyX.skin", 21.0f, -26.0f },
+					{ "submd.testguyX.right_upper_leg", "gltex.testguyX.skin", 21.0f, -26.0f },
+					{ "submd.testguyX.left_foot",       "gltex.testguyX.skin", 16.0f, -44.0f },
+					{ "submd.testguyX.right_foot",      "gltex.testguyX.skin", 16.0f, -44.0f },
+					// Custom Blender 3D bloody gib chunks
+					{ "submd.gibs.gib_skull",           "gltex.gibs.skin",     13.0f,   8.0f },
+					{ "submd.gibs.gib_ribcage",         "gltex.gibs.skin",     18.0f, -10.0f },
+					{ "submd.gibs.gib_bone",            "gltex.gibs.skin",     16.0f, -18.0f },
+					{ "submd.gibs.gib_meat",            "gltex.gibs.skin",     14.0f, -12.0f },
+					{ "submd.gibs.gib_meat",            "gltex.gibs.skin",     13.0f, -20.0f },
+				};
+				int num_gibs = (int)( sizeof( gib_specs ) / sizeof( gib_specs[0] ) );
+
+				view->gibbed_this_death = true;
+				for ( i = 0; i < num_gibs; i++ )
+				{
+					vec3d_t pos, vel;
+					pos[0] = view->origin[0] + (fp_t)( ( rand() % 20 ) - 10 );
+					pos[1] = view->origin[1] + gib_specs[i].y_ofs;
+					pos[2] = view->origin[2] + (fp_t)( ( rand() % 20 ) - 10 );
+
+					vel[0] = shock_dir[0] * ( 180.0f + ( rand() % 180 ) ) + (fp_t)( ( rand() % 260 ) - 130 );
+					vel[1] = 160.0f + (fp_t)( rand() % 220 );
+					vel[2] = shock_dir[2] * ( 180.0f + ( rand() % 180 ) ) + (fp_t)( ( rand() % 260 ) - 130 );
+
+					debris = CL_CreateModelDebris( pos, vel, gib_specs[i].submd, gib_specs[i].gltex, gib_specs[i].scale );
+					if ( debris )
+					{
+						U_ListInsertAtHead( &cl_ati_wakeup_list, debris );
+					}
+				}
 			}
 			
 			for ( i = 0; i < 3; i++ )
@@ -375,16 +428,63 @@ static void RunView( cl_ati_t *atif )
 
 			if ( !view->ri_view.take_view )
 			{
+				sh_var_t *var_testguy = g_api.SH_GetVar( "cl_testguy" );
+				bool_t use_testguy = ( var_testguy && var_testguy->ivalue ) ? true : false;
 
-				// test: tribal smilie dead
+				// On overkill gibs (tribaldead), hide the intact body while the debris flies!
+				// (Also trigger testguyX 3D gibs here if server marked tribaldead before client killbox matched.)
+				if ( ( view->u_move & playerMove_tribaldead ) && use_testguy && !view->gibbed_this_death )
+				{
+					static const struct {
+						const char *submd;
+						const char *gltex;
+						fp_t scale;
+						fp_t y_ofs;
+					} gib_specs[] = {
+						{ "submd.testguyX.head",            "gltex.testguyX.skin", 16.0f,  10.0f },
+						{ "submd.testguyX.torso",           "gltex.testguyX.skin", 26.0f,  -8.0f },
+						{ "submd.testguyX.left_upper_arm",  "gltex.testguyX.skin", 18.0f,  -4.0f },
+						{ "submd.testguyX.right_upper_arm", "gltex.testguyX.skin", 18.0f,  -4.0f },
+						{ "submd.testguyX.left_upper_leg",  "gltex.testguyX.skin", 21.0f, -26.0f },
+						{ "submd.testguyX.right_upper_leg", "gltex.testguyX.skin", 21.0f, -26.0f },
+						{ "submd.testguyX.left_foot",       "gltex.testguyX.skin", 16.0f, -44.0f },
+						{ "submd.testguyX.right_foot",      "gltex.testguyX.skin", 16.0f, -44.0f },
+						{ "submd.gibs.gib_skull",           "gltex.gibs.skin",     13.0f,   8.0f },
+						{ "submd.gibs.gib_ribcage",         "gltex.gibs.skin",     18.0f, -10.0f },
+						{ "submd.gibs.gib_bone",            "gltex.gibs.skin",     16.0f, -18.0f },
+						{ "submd.gibs.gib_meat",            "gltex.gibs.skin",     14.0f, -12.0f },
+						{ "submd.gibs.gib_meat",            "gltex.gibs.skin",     13.0f, -20.0f },
+					};
+					int num_gibs = (int)( sizeof( gib_specs ) / sizeof( gib_specs[0] ) );
+					int gi;
+
+					view->gibbed_this_death = true;
+					for ( gi = 0; gi < num_gibs; gi++ )
+					{
+						vec3d_t pos, vel;
+						pos[0] = view->origin[0] + (fp_t)( ( rand() % 20 ) - 10 );
+						pos[1] = view->origin[1] + gib_specs[gi].y_ofs;
+						pos[2] = view->origin[2] + (fp_t)( ( rand() % 20 ) - 10 );
+
+						vel[0] = (fp_t)( ( rand() % 360 ) - 180 );
+						vel[1] = 160.0f + (fp_t)( rand() % 220 );
+						vel[2] = (fp_t)( ( rand() % 360 ) - 180 );
+
+						cl_ati_t *d = CL_CreateModelDebris( pos, vel, gib_specs[gi].submd, gib_specs[gi].gltex, gib_specs[gi].scale );
+						if ( d )
+						{
+							U_ListInsertAtHead( &cl_ati_wakeup_list, d );
+						}
+					}
+				}
+
 				if ( view->u_move & playerMove_tribaldead )
 				{
-					// don't draw the smile, debris is running
+					// don't draw the intact player, gib debris is flying
 				}
 				else
 				{
-					sh_var_t *var_testguy = g_api.SH_GetVar( "cl_testguy" );
-					if ( var_testguy && var_testguy->ivalue )
+					if ( use_testguy )
 					{
 						int desired_kind = ( var_testguy->ivalue == 2 ) ? 2 : 1;
 						if ( desired_kind == 1 && !g_api.GI_ResourceSearch( "moves.testguyX" ) )
@@ -396,34 +496,60 @@ static void RunView( cl_ati_t *atif )
 							view->ri_model.md = CL_CreateModelFromResourceName( md_name );
 							CL_ModelSetMoveByName( view->ri_model.md, "base_frame" );
 							view->model_kind = desired_kind;
-							view->model_running = false;
+							view->model_anim = 0;
 						}
 
 						fp_t dx = view->ipo2[0] - view->ipo1[0];
 						fp_t dz = view->ipo2[2] - view->ipo1[2];
 						bool_t is_dead = ( view->u_move & playerMove_dead ) ? true : false;
+						bool_t is_jump = ( view->u_move & playerMove_jump ) ? true : false;
 						bool_t is_moving = ( !is_dead && ( dx*dx + dz*dz > 0.25f ) ) ? true : false;
 
-						if ( is_moving != view->model_running )
+						int desired_anim = 1; // idle
+						if ( is_dead )
+							desired_anim = 4; // dead
+						else if ( is_jump )
+							desired_anim = 3; // jump
+						else if ( is_moving )
+							desired_anim = 2; // run
+
+						if ( desired_anim != view->model_anim )
 						{
 							CL_ModelSetMoveByName( view->ri_model.md, "base_frame" );
-							if ( is_moving )
+							if ( view->model_kind == 1 )
+							{
+								if ( desired_anim == 4 )
+									CL_ModelSetMoveByName( view->ri_model.md, "dead" );
+								else if ( desired_anim == 3 )
+									CL_ModelSetMoveByName( view->ri_model.md, "jump" );
+								else if ( desired_anim == 2 )
+									CL_ModelSetMoveByName( view->ri_model.md, "run1" );
+								else
+									CL_ModelSetMoveByName( view->ri_model.md, "idle" );
+							}
+							else if ( desired_anim == 2 || desired_anim == 3 )
 							{
 								CL_ModelSetMoveByName( view->ri_model.md, "run1_lower_part" );
 								CL_ModelSetMoveByName( view->ri_model.md, "run1_upper_part" );
 							}
-							view->model_running = is_moving;
+							view->model_anim = desired_anim;
 						}
 
 						Vec3dCopy( view->ri_model.ref_origin, view->origin );
-						if ( is_dead )
+						if ( view->model_kind == 1 )
 						{
-							view->ri_model.ref_origin[1] -= 54.0f;
+							// Alive floor is origin.y - 64; dead rel_min.y shrinks to -24
+							view->ri_model.ref_origin[1] += is_dead ? 18.4f : -21.6f;
+							Matrix3SetupRotate( view->ri_model.ref_axis, 0.0, 0.0, view->lon * D2R );
+						}
+						else if ( is_dead )
+						{
+							view->ri_model.ref_origin[1] -= 14.0f;
 							Matrix3SetupRotate( view->ri_model.ref_axis, 0.0, -90.0f * D2R, view->lon * D2R );
 						}
 						else
 						{
-							view->ri_model.ref_origin[1] -= ( view->model_kind == 1 ) ? 21.6f : 18.0f;
+							view->ri_model.ref_origin[1] -= 18.0f;
 							Matrix3SetupRotate( view->ri_model.ref_axis, 0.0, 0.0, view->lon * D2R );
 						}
 						g_api.Render_Model( &view->ri_model );

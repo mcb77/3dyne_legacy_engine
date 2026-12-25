@@ -63,6 +63,7 @@ cl_ati_t * CL_CreateRocket( unique_t id, byte_iter_t *bi );
 // tmp objects
 cl_ati_t * CL_CreateExplosion( vec3d_t origin, explosionStyle style );
 cl_ati_t * CL_CreateDebris( vec3d_t origin, vec3d_t velocity, debrisStyle style );
+cl_ati_t * CL_CreateModelDebris( vec3d_t origin, vec3d_t velocity, const char *res_submd, const char *res_gltex, fp_t scale );
 
 //void Util_
 
