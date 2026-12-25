@@ -59,44 +59,47 @@ void R_ScreenDump( const char *name )
 	unsigned char	*lfb;
 	FILE		*h;
 	int		width, height;
+	GLint		vp[4] = { 0, 0, 0, 0 };
 	short		tmp;
 	char		header1[] = { 0,0,2,0,0,0,0,0,0,0,0,0 };
-	int i;
+	int		i;
 
 	printf( "R_ScreenDump: write tga to file %s\n", name );
 
-	width = ((sh_var_t*)SHP_GetVar( "r_devicewidth" ))->ivalue;
-	height = ((sh_var_t*)SHP_GetVar( "r_deviceheight" ))->ivalue;
+	glGetIntegerv( GL_VIEWPORT, vp );
+	width = ( vp[2] > 0 ) ? vp[2] : ((sh_var_t*)SHP_GetVar( "r_devicewidth" ))->ivalue;
+	height = ( vp[3] > 0 ) ? vp[3] : ((sh_var_t*)SHP_GetVar( "r_deviceheight" ))->ivalue;
  
-	SHV_Printf( "%d x %d", width, height );
+	SHV_Printf( "%d x %d\n", width, height );
 	
-	std::vector<unsigned char> lfb_data(width * height * 4);
+	std::vector<unsigned char> lfb_data( width * height * 3 );
 	lfb = lfb_data.data();
-	//lfb = (unsigned char *)alloca( width * height * 4 );
 
+	glPixelStorei( GL_PACK_ALIGNMENT, 1 );
 	glReadBuffer( GL_FRONT );
-	glReadPixels( 0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, lfb );
+	glReadPixels( vp[0], vp[1], width, height, GL_RGB, GL_UNSIGNED_BYTE, lfb );
 
+	for ( i = 0; i < width * height; i++ )
+	{
+		unsigned char r = lfb[i * 3 + 0];
+		lfb[i * 3 + 0] = lfb[i * 3 + 2];
+		lfb[i * 3 + 2] = r;
+	}
 
-	h = fopen( name, "w" );
+	h = fopen( name, "wb" );
 	if ( !h )
 		__error( "can't open file.\n" );
 
 	fwrite( header1, 12, 1, h );
-	tmp = width;
+	tmp = (short)width;
 	fwrite( &tmp, 2, 1, h );
-	tmp = height;
+	tmp = (short)height;
 	fwrite( &tmp, 2, 1, h );
 
-	fputc( 0x18, h );
-	fputc( 0x20, h );
+	fputc( 0x18, h );	// 24-bit BGR
+	fputc( 0x00, h );	// bottom-to-top origin (matches glReadPixels)
 
-	for ( i = 0; i < width*height; i++ )
-	{
-		fputc( lfb[i*3+2], h );
-		fputc( lfb[i*3+1], h );
-		fputc( lfb[i*3], h );
-	}
+	fwrite( lfb, 3, (size_t)width * (size_t)height, h );
 
 	fclose( h );
 #endif

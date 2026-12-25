@@ -48,7 +48,7 @@
 #define HPAIR_KEY_SIZE		( 32 )
 #define HPAIR_VALUE_SIZE	( 64 )
 #define HOBJ_TYPE_SIZE		( 32 )
-#define HOBJ_NAME_SIZE		( 32 )
+#define HOBJ_NAME_SIZE		( 64 )
 
 #define HPAIR_VALUE_FRAG	( 60 )	// max token size of value frags
 

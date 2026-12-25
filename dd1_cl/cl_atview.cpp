@@ -89,6 +89,8 @@ typedef struct cl_at_view_s
 	ri_view_t	ri_view;
 	ri_sprite_t	ri_sprite;
 	ri_model_t	ri_model;
+	int		model_kind;
+	bool_t		model_running;
 
 	// player hud
 	hud_player_t	hud;
@@ -384,15 +386,46 @@ static void RunView( cl_ati_t *atif )
 					sh_var_t *var_testguy = g_api.SH_GetVar( "cl_testguy" );
 					if ( var_testguy && var_testguy->ivalue )
 					{
-						if ( !view->ri_model.md )
+						int desired_kind = ( var_testguy->ivalue == 2 ) ? 2 : 1;
+						if ( desired_kind == 1 && !g_api.GI_ResourceSearch( "moves.testguyX" ) )
+							desired_kind = 2;
+
+						if ( !view->ri_model.md || view->model_kind != desired_kind )
 						{
-							view->ri_model.md = CL_CreateModelFromResourceName( "testguy1" );
+							const char *md_name = ( desired_kind == 2 ) ? "testguy1" : "testguyX";
+							view->ri_model.md = CL_CreateModelFromResourceName( md_name );
 							CL_ModelSetMoveByName( view->ri_model.md, "base_frame" );
-							CL_ModelSetMoveByName( view->ri_model.md, "run1_lower_part" );
-							CL_ModelSetMoveByName( view->ri_model.md, "run1_upper_part" );
+							view->model_kind = desired_kind;
+							view->model_running = false;
 						}
+
+						fp_t dx = view->ipo2[0] - view->ipo1[0];
+						fp_t dz = view->ipo2[2] - view->ipo1[2];
+						bool_t is_dead = ( view->u_move & playerMove_dead ) ? true : false;
+						bool_t is_moving = ( !is_dead && ( dx*dx + dz*dz > 0.25f ) ) ? true : false;
+
+						if ( is_moving != view->model_running )
+						{
+							CL_ModelSetMoveByName( view->ri_model.md, "base_frame" );
+							if ( is_moving )
+							{
+								CL_ModelSetMoveByName( view->ri_model.md, "run1_lower_part" );
+								CL_ModelSetMoveByName( view->ri_model.md, "run1_upper_part" );
+							}
+							view->model_running = is_moving;
+						}
+
 						Vec3dCopy( view->ri_model.ref_origin, view->origin );
-						Matrix3SetupRotate( view->ri_model.ref_axis, 0.0, 0.0, view->lon * D2R );
+						if ( is_dead )
+						{
+							view->ri_model.ref_origin[1] -= 54.0f;
+							Matrix3SetupRotate( view->ri_model.ref_axis, 0.0, -90.0f * D2R, view->lon * D2R );
+						}
+						else
+						{
+							view->ri_model.ref_origin[1] -= ( view->model_kind == 1 ) ? 21.6f : 18.0f;
+							Matrix3SetupRotate( view->ri_model.ref_axis, 0.0, 0.0, view->lon * D2R );
+						}
 						g_api.Render_Model( &view->ri_model );
 					}
 					else

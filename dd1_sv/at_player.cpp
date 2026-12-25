@@ -109,6 +109,16 @@ typedef struct at_player_s
 	int		health;
 	int		numfrag;
 
+	// bot AI (active for dummy players that never receive client input)
+	bool_t		has_human_input;
+	bool_t		bot_init;
+	fp_t		bot_lon;
+	fp_t		bot_target_lon;
+	msec_t		bot_next_decide;
+	msec_t		bot_next_jump;
+	msec_t		bot_stuck_check;
+	vec3d_t		bot_last_pos;
+
 } at_player_t;
 
 /*
@@ -127,8 +137,8 @@ static void PlayerCheckGround( at_player_t *player )
 
 	Vec3dCopy( v, player->pos_move );
 
-	// trace down
-	v[1] -= 16.0;
+	// trace down (snap onto walkable surface within 4 units so players/bots don't hover)
+	v[1] -= 4.0;
 
 	scale = L_TraceClipBoundBoxMove( player->rel_min, player->rel_max, player->pos_move, v, clip_pos, clip_norm );
 
@@ -157,6 +167,7 @@ static void PlayerCheckGround( at_player_t *player )
 		{
 //			printf( "can_walk\n" );
 			player->is_walking = true;
+			Vec3dCopy( player->pos_move, clip_pos );
 		}
 		else
 		{
@@ -731,6 +742,7 @@ static void UnpackEventPlayer( ati_t *atif, unique_t id, eventType type, byte_it
 	player->ev_jump = ByteIter_Unpacki( bi );
 
 	player->ev_valid = true;
+	player->has_human_input = true;
 }
 
 /*
@@ -849,6 +861,151 @@ static void PlayerEmitMoveEvent( ati_t *atif )
 	PackFrame_End( bi_out, &frm );
 }
 
+static void PlayerEmitAnglesEvent( ati_t *atif )
+{
+	byte_iter_t	frm;
+	at_player_t	*player;
+
+	player = ADDR_OF_BASE( at_player_t, atif, atif );
+
+	PackFrame_Begin( bi_out, &frm );
+	ByteIter_Packi( &frm, atif->id );
+	ByteIter_Packi( &frm, eventType_client_obj_update_angles );
+	ByteIter_Packf( &frm, player->lon );
+	ByteIter_Packf( &frm, player->lat );
+	ByteIter_Packf( &frm, 0.0f );
+	PackFrame_End( bi_out, &frm );
+}
+
+static fp_t BotProbeDirection( at_player_t *player, fp_t angle_deg, fp_t dist )
+{
+	fp_t		rad = angle_deg * ( M_PI / 180.0 );
+	vec3d_t		to, clip_pos, clip_norm;
+	fp_t		scale;
+
+	to[0] = player->origin[0] + sin( rad ) * dist;
+	to[1] = player->origin[1];
+	to[2] = player->origin[2] + cos( rad ) * dist;
+
+	scale = L_TraceClipBoundBoxMove( player->rel_min, player->rel_max, player->origin, to, clip_pos, clip_norm );
+
+	// Avoid running straight off a steep drop-off if forward probe is open
+	if ( scale > 0.35f )
+	{
+		vec3d_t		drop_to, drop_pos, drop_norm;
+		fp_t		drop_scale;
+
+		Vec3dCopy( drop_to, clip_pos );
+		drop_to[1] -= 112.0f;
+		drop_scale = L_TraceClipBoundBoxMove( player->rel_min, player->rel_max, clip_pos, drop_to, drop_pos, drop_norm );
+		if ( drop_scale >= 0.99f )
+		{
+			scale *= 0.25f;
+		}
+	}
+
+	return scale;
+}
+
+static fp_t BotNormalizeAngle( fp_t a )
+{
+	while ( a > 180.0f ) a -= 360.0f;
+	while ( a < -180.0f ) a += 360.0f;
+	return a;
+}
+
+static void BotThink( at_player_t *player )
+{
+	sh_var_t	*var_bot = g_api.SH_GetVar( "sv_bot_ai" );
+	if ( var_bot && var_bot->string[0] != '\0' && var_bot->ivalue == 0 )
+	{
+		return;
+	}
+
+	if ( player->is_dead )
+	{
+		return;
+	}
+
+	if ( !player->bot_init )
+	{
+		player->bot_init = true;
+		player->bot_lon = (fp_t)( rand() % 360 ) - 180.0f;
+		player->bot_target_lon = player->bot_lon;
+		player->bot_next_decide = sv_time;
+		player->bot_next_jump = sv_time + 1500 + ( rand() % 2500 );
+		player->bot_stuck_check = sv_time + 400;
+		Vec3dCopy( player->bot_last_pos, player->origin );
+	}
+
+	bool_t need_steer = false;
+	fp_t fwd_clear = BotProbeDirection( player, player->bot_lon, 96.0f );
+	if ( fwd_clear < 0.75f )
+	{
+		need_steer = true;
+	}
+
+	if ( sv_time >= player->bot_stuck_check )
+	{
+		fp_t dx = player->origin[0] - player->bot_last_pos[0];
+		fp_t dz = player->origin[2] - player->bot_last_pos[2];
+		if ( dx*dx + dz*dz < 64.0f )
+		{
+			need_steer = true;
+		}
+		Vec3dCopy( player->bot_last_pos, player->origin );
+		player->bot_stuck_check = sv_time + 400;
+	}
+
+	if ( need_steer || sv_time >= player->bot_next_decide )
+	{
+		static const fp_t offsets[7] = { 0.0f, 35.0f, -35.0f, 75.0f, -75.0f, 135.0f, 180.0f };
+		fp_t best_score = -1.0f;
+		fp_t best_angle = player->bot_lon + 120.0f;
+		int i;
+
+		for ( i = 0; i < 7; i++ )
+		{
+			fp_t cand = BotNormalizeAngle( player->bot_lon + offsets[i] + ( ( rand() % 21 ) - 10 ) );
+			fp_t clear = BotProbeDirection( player, cand, 112.0f );
+			// Slight preference for continuing forward when equally clear
+			fp_t score = clear - ( fabs( offsets[i] ) / 720.0f ) + ( ( rand() % 100 ) / 1000.0f );
+			if ( score > best_score )
+			{
+				best_score = score;
+				best_angle = cand;
+			}
+		}
+
+		player->bot_target_lon = best_angle;
+		player->bot_next_decide = sv_time + ( need_steer ? 300 : ( 1200 + ( rand() % 1800 ) ) );
+	}
+
+	// Smoothly turn toward target heading
+	fp_t diff = BotNormalizeAngle( player->bot_target_lon - player->bot_lon );
+	fp_t max_turn = 220.0f * sv_delta_sec;
+	if ( diff > max_turn ) diff = max_turn;
+	if ( diff < -max_turn ) diff = -max_turn;
+	player->bot_lon = BotNormalizeAngle( player->bot_lon + diff );
+
+	player->ev_lon = player->bot_lon;
+	player->ev_lat = 0.0f;
+	player->ev_speed = ( fwd_clear > 0.35f ) ? 210.0f : 90.0f;
+	player->ev_strafespeed = 0.0f;
+	player->ev_shoot = 0;
+	player->ev_use = 0;
+	player->ev_jump = 0;
+
+	if ( player->is_ground && sv_time >= player->bot_next_jump )
+	{
+		if ( fwd_clear > 0.6f && ( rand() % 3 ) == 0 )
+		{
+			player->ev_jump = 1;
+		}
+		player->bot_next_jump = sv_time + 2000 + ( rand() % 3000 );
+	}
+}
+
 static void PlayerCheckMove( at_player_t *player )
 {
 	player->move = (playerMove)0;
@@ -953,6 +1110,11 @@ static void RunPlayer( ati_t *atif, atiRun run )
 			player->ev_shoot = 0;
 			player->ev_use = 0;
 			player->ev_jump = 0;
+
+			if ( !player->has_human_input )
+			{
+				BotThink( player );
+			}
 		}
 
 		player->ev_valid = false;
@@ -1025,6 +1187,7 @@ static void RunPlayer( ati_t *atif, atiRun run )
 
 
 		PlayerEmitUpdateEvent( atif );
+		PlayerEmitAnglesEvent( atif );
 		PlayerEmitMoveEvent( atif );
 		PlayerEmitHudEvent( atif );
 		//

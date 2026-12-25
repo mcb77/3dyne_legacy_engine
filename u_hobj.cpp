@@ -178,7 +178,7 @@ hobj_t* ReadClassRecursive( tokenstream_t *ts )
 		__error( "TOKEN FAIL. unexpected end of class\n" );
 	}
 //	printf( "%s\n", ts->token ); getchar();
-	strcpy( type, ts->token );
+	snprintf( type, sizeof( type ), "%s", ts->token );
 	
 	// get name
 
@@ -187,7 +187,7 @@ hobj_t* ReadClassRecursive( tokenstream_t *ts )
 		__error( "TOKEN FAIL. unexpected end of class\n" );
 	}
 //	printf( "%s\n", ts->token ); getchar();
-	strcpy( name, ts->token );
+	snprintf( name, sizeof( name ), "%s", ts->token );
 
 	self = NewClass( type, name );
 	

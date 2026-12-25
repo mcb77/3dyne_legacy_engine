@@ -613,6 +613,16 @@ int g_main( int argc, char* argv[] )
 	__named_message( "add resources: models/testguy1.d/resources.hobj\n" );
 	G_ResourceFromClass( g_rs, "models/testguy1.d/resources.hobj" );
 
+	{
+		ib_file_t *h_tgx = IB_Open( "models/testguyX.d/resources.hobj" );
+		if ( h_tgx )
+		{
+			IB_Close( h_tgx );
+			__named_message( "add resources: models/testguyX.d/resources.hobj\n" );
+			G_ResourceFromClass( g_rs, "models/testguyX.d/resources.hobj" );
+		}
+	}
+
 	__named_message( "add resources: models/rocket1.d/resources.hobj\n" );
 	G_ResourceFromClass( g_rs, "models/rocket1.d/resources.hobj" );
 
