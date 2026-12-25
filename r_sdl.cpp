@@ -4,12 +4,9 @@
 #include "r_private.h"
 #include "r_interface.h"
 
-#ifdef win32_x86
+#include <SDL_config.h>
 #include <SDL.h>
-#else
-#include <SDL/SDL.h>
-#include <SDL/SDL_mouse.h>
-#endif
+#include <SDL_mouse.h>
 static SDL_Surface* sdl_surf_display = 0;
 sh_var_t *r_devicewidth, *r_deviceheight;
 static sh_var_t *r_fullscreen;

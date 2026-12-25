@@ -46,7 +46,7 @@ extern gl_info_t	*r_glinfo;
 
 
 
-#if defined(linux_i386) || defined(irix_mips)
+#if (defined(linux_i386) || defined(irix_mips)) && !defined(USE_SDL)
 
 #include <X11/Xlib.h>
 #include <X11/X.h>
