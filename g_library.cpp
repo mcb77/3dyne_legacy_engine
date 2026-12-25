@@ -90,7 +90,7 @@ void G_LibInit()
 
 int G_LibLoad( l_library_t *lib )
 {
-	char	filename[256];
+	char	filename[1280];
 	l_api_t	*api_ptr;
 	
 	G_LibInit();
@@ -104,11 +104,58 @@ int G_LibLoad( l_library_t *lib )
 	
 
 #ifdef win32_x86
-	strcpy( filename, lib->name );
+	snprintf( filename, sizeof(filename), "%s", lib->name );
 	SYS_DllAddSuffix( filename, 0 );
 #else
-	sprintf( filename, "dd1/%s", lib->name );
-	SYS_DllAddSuffix( filename, SYS_DLLSSYSTEM );
+	{
+		bool found = false;
+		char exe_path[1024];
+		ssize_t exe_len = readlink( "/proc/self/exe", exe_path, sizeof(exe_path) - 1 );
+		if( exe_len > 0 )
+		{
+			exe_path[exe_len] = '\0';
+			char *slash = strrchr( exe_path, '/' );
+			if( slash )
+			{
+				*slash = '\0';
+				snprintf( filename, sizeof(filename), "%s/lib%s.so", exe_path, lib->name );
+				if( access( filename, R_OK ) == 0 )
+				{
+					found = true;
+				}
+				else
+				{
+					snprintf( filename, sizeof(filename), "%s/%s.so", exe_path, lib->name );
+					if( access( filename, R_OK ) == 0 )
+						found = true;
+				}
+			}
+		}
+
+		if( !found )
+		{
+			const char *candidates[] = {
+				"dd1/lib%s.so",
+				"dd1/%s.so",
+				"dd1/%s.so." BHOSTSYSTEM,
+				"dd1/%s.so.linux.i386",
+			};
+			for( size_t i = 0; i < sizeof(candidates) / sizeof(candidates[0]); ++i )
+			{
+				snprintf( filename, sizeof(filename), candidates[i], lib->name );
+				if( access( filename, R_OK ) == 0 )
+				{
+					found = true;
+					break;
+				}
+			}
+		}
+
+		if( !found )
+		{
+			snprintf( filename, sizeof(filename), "dd1/lib%s.so", lib->name );
+		}
+	}
 #endif
 
 	__named_message( "filename: %s\n", filename );

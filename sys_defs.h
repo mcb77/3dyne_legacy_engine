@@ -45,7 +45,7 @@
 #define __inline__
 #endif
 
-#if defined(linux_i386) || defined (irix_mips)
+#if defined(__unix__) || defined(__linux__) || defined(linux_i386) || defined(irix_mips)
 #include <sys/types.h> // for bittypes
 #include <sys/time.h>
 #include <sys/stat.h>

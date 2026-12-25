@@ -158,9 +158,9 @@ namespace impl_iso_fstream {
             ss << path_;
             ss << "/";
             ss << filename;
-            __named_message( "try open: %s\n", ss.str().c_str() );
+//            __named_message( "try open: %s\n", ss.str().c_str() );
             
-            std::auto_ptr<impl_iso_fstream::file> fp( new impl_iso_fstream::file( ss.str().c_str() ));
+            std::unique_ptr<impl_iso_fstream::file> fp( new impl_iso_fstream::file( ss.str().c_str() ));
             if( fp->is_open() ) {
                 return fp.release();
             } else {
@@ -262,7 +262,7 @@ namespace impl_meh {
             if( base == 0 ) {
                 return 0;
             } else {
-                __named_message( "open: %s\n", filename );
+//                __named_message( "open: %s\n", filename );
                 return new impl_meh::file( base, base + s );
             }
         }
@@ -370,7 +370,7 @@ namespace impl_meh_nonmapped {
         file *open( const char *filename ) {
             std::stringstream ss;
             
-            std::auto_ptr<impl_meh_nonmapped::file> fp( new impl_meh_nonmapped::file( hash_, meh_filename_.c_str(), filename ));
+            std::unique_ptr<impl_meh_nonmapped::file> fp( new impl_meh_nonmapped::file( hash_, meh_filename_.c_str(), filename ));
             if( fp->is_open() ) {
                 return fp.release();
             } else {
@@ -558,7 +558,7 @@ ib_file_t *IB_Open( const char *name ) {
 }
 
 ib_file_t *IB_OpenDiskFile( const char *name ) {
-    std::auto_ptr<ibase::impl_iso_fstream::file> f( new ibase::impl_iso_fstream::file( name ));
+    std::unique_ptr<ibase::impl_iso_fstream::file> f( new ibase::impl_iso_fstream::file( name ));
     
     
     if( f->is_open() ) {

@@ -38,7 +38,7 @@
 
 
 
-#if defined(linux_i386) || defined(irix_mips)
+#if defined(__unix__) || defined(__linux__) || defined(linux_i386) || defined(irix_mips)
 #include <sys/time.h>
 #include <signal.h>
 #include <errno.h>
@@ -109,7 +109,7 @@ usec_t DiffTimeval( timeval_t* now_ptr, timeval_t* past_ptr) {
 void SYS_TimerStart( unsigned int diff, void (*handler)())
 {
 #if 0
-#if defined(linux_i386) || defined(irix_mips)
+#if defined(__unix__) || defined(__linux__) || defined(linux_i386) || defined(irix_mips)
 	
 	struct itimerval value;
 	__named_message( "starting timer\n" );
@@ -139,7 +139,7 @@ unsigned int SYS_GetMsec()
 	static unsigned int	msecs_base = 0;
 	unsigned int	msecs = 0;
 
-#if defined (linux_i386) || defined(irix_mips)
+#if defined(__unix__) || defined(__linux__) || defined(linux_i386) || defined(irix_mips)
 	timeval_t	tv_now;
 
 
@@ -162,7 +162,7 @@ unsigned int SYS_GetSec()
 {
 	unsigned int	time;
 	
-#if defined (linux_i386) || defined(irix_mips)
+#if defined(__unix__) || defined(__linux__) || defined(linux_i386) || defined(irix_mips)
 	timeval_t	tv_now;
 
 	gettimeofday( &tv_now, 0 );
@@ -184,7 +184,7 @@ void SYS_SleepMsec( int msec )
 	int	waserror;
 	struct timeval	tv;
 	
-#if defined (linux_i386)
+#if defined(__unix__) || defined(__linux__) || defined(linux_i386)
 	tv.tv_sec = msec / 1000;
 	tv.tv_usec = (msec%1000)*1000;
 
@@ -202,7 +202,7 @@ void SYS_SleepMsec( int msec )
 
 
 
-#if defined(linux_i386) || defined(irix_mips)
+#if defined(__unix__) || defined(__linux__) || defined(linux_i386) || defined(irix_mips)
 void SYS_TimerCallback( int )
 {
 	signal( SIGALRM, SYS_TimerCallback );

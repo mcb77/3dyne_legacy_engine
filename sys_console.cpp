@@ -41,7 +41,7 @@
 
 // ======================================================================
 // unix shell:
-#if defined ( linux_i386 )
+#if defined(__unix__) || defined(__linux__) || defined(linux_i386)
 // is this right?
 #define STDIN_FD        0
 static int      stdin_isup = 0;

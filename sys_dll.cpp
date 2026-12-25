@@ -39,7 +39,7 @@
 // test
 
 
-#if defined( linux_i386 ) || defined( irix_mips )
+#if defined(__unix__) || defined(__linux__) || defined(linux_i386) || defined(irix_mips)
 	#include <dlfcn.h>
 
 	#define SYS_DLLSUFFIX	".so"
@@ -83,7 +83,7 @@ int SYS_DllBegin( const char* dll_name )
 {
 	int	i;
 
-	char	sys_dll[256];
+	char	sys_dll[1024];
 #if defined(win32_x86)
 	char	errbuf[512];
 #endif 
@@ -104,9 +104,9 @@ int SYS_DllBegin( const char* dll_name )
 		
 	
 		
-#if defined(linux_i386) || defined(irix_mips)
+#if defined(__unix__) || defined(__linux__) || defined(linux_i386) || defined(irix_mips)
 // =======================================
-	sprintf( sys_dll, "%s", dll_name );
+	snprintf( sys_dll, sizeof(sys_dll), "%s", dll_name );
 
 	h[i] = dlopen( sys_dll, RTLD_LAZY );
 	if( !h[i] )
@@ -146,7 +146,7 @@ void * SYS_DllSym( int hi, const char* arg_name )
 		__error( "dll handle not valid\n" );
 	}
 
-#if defined(linux_i386) || defined(irix_mips)
+#if defined(__unix__) || defined(__linux__) || defined(linux_i386) || defined(irix_mips)
 // =======================================
 	ptr = dlsym( h[hi], arg_name );
 //	__chkptr( ptr );
@@ -170,7 +170,7 @@ void SYS_DllEnd( int hi )
 		return;
 	}
 
-#if defined( linux_i386 ) || defined( irix_mips )
+#if defined(__unix__) || defined(__linux__) || defined(linux_i386) || defined(irix_mips)
 // =======================================
 	__chkptr( h[hi] );
 	dlclose( h[hi] );

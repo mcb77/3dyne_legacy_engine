@@ -534,8 +534,6 @@ int g_main( int argc, char* argv[] )
 	SHP_ParseFile( handle );
 	IB_Close( handle );
 
-	IB_DumpLastSar( "/scratch/arch00.sar/");
-
 //	InitZones();
 
 	//

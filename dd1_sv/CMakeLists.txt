@@ -32,14 +32,9 @@
 if(WIN32)
   add_definitions( -Dwin32_x86 -DS_INSERVER -Dtrace_function )
   set( CMAKE_CXX_FLAGS "-D_SCL_SECURE_NO_WARNINGS /INCREMENTAL:NO" )
-  
-  set( SS_SRC r_wgl.cpp i_win32.cpp wgl_service.cpp i_vkmap.cpp )
 else()
-  add_definitions( -Dlinux_i386 -DS_INSERVER -Dtrace_function )
-  
-  set( CMAKE_CXX_FLAGS "-Wall" )
-  
-  set( SS_SRC r_glx.cpp i_x11.cpp glx_service.cpp )
+  add_definitions( -DS_INSERVER -Dtrace_function )
+  set( CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall" )
 endif()
 
 

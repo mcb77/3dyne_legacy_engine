@@ -186,7 +186,7 @@ void *_MM_Malloc( int size )
 #endif // mm_checksize
 
 
-#if defined ( linux_i386 )
+#if defined(__unix__) || defined(__linux__) || defined(linux_i386)
 	ptr = malloc( size );
 
 #elif defined ( win32_x86 )
@@ -241,7 +241,7 @@ void _MM_Free( void *ptr )
 
 	
 	
-#if defined ( linux_i386 )
+#if defined(__unix__) || defined(__linux__) || defined(linux_i386)
 	free( ptr );
 	mm_numfree++;
 // todo: add mm_freed

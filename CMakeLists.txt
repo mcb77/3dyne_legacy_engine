@@ -32,6 +32,13 @@
 cmake_minimum_required( VERSION 3.10 )
 project( 3dyne_legacy_engine )
 
+set( CMAKE_CXX_STANDARD 17 )
+set( CMAKE_CXX_STANDARD_REQUIRED ON )
+set( CMAKE_CXX_EXTENSIONS ON )
+
+set( CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}" )
+set( CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}" )
+
 add_subdirectory( dd1_cl )
 add_subdirectory( dd1_sv )
 
@@ -71,7 +78,8 @@ else()
 
   find_library( SDL12_LIBRARY NAMES SDL SDL-1.2 libSDL-1.2.so.0 REQUIRED )
 
-  add_definitions( -Dlinux_i386 -DGL_LINKED -D__USE_IBASE -DS_INGAME -DUSE_SDL -DBHOSTSYSTEM="linux.i386") 
+  string( TOLOWER "${CMAKE_SYSTEM_NAME}.${CMAKE_SYSTEM_PROCESSOR}" DD_HOST_SYSTEM )
+  add_definitions( -DGL_LINKED -D__USE_IBASE -DS_INGAME -DUSE_SDL -DBHOSTSYSTEM="${DD_HOST_SYSTEM}" )
   set( CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall" )
   
 #   set( SS_SRC r_glx.cpp i_x11.cpp glx_service.cpp )

@@ -34,7 +34,7 @@
 
 // sys_env.c
 
-#if defined( linux_i386 )  || defined( irix_mips )
+#if defined(__unix__) || defined(__linux__) || defined(linux_i386) || defined(irix_mips)
 	#include <unistd.h>
 	#include <sys/types.h>
 	#include <sys/stat.h>
@@ -52,7 +52,7 @@ int		g_ncmdshow;
 static char 	text[128];
 
 
-#if defined( linux_i386 ) || defined( irix_mips ) || defined( win32_x86 )
+#if defined(__unix__) || defined(__linux__) || defined(linux_i386) || defined(irix_mips) || defined(win32_x86)
 int main( int argc, char *argv[] )
 {
     int	ret;
@@ -84,7 +84,7 @@ char *SYS_GetPADir()
 {
 	char	*ptr;
 	
-#if defined(linux_i386) || defined(irix_mips)
+#if defined(__unix__) || defined(__linux__) || defined(linux_i386) || defined(irix_mips)
 	ptr = getenv( "HOME" );
 	__chkptr( ptr );
 	
@@ -104,7 +104,7 @@ char *SYS_GetPADir()
 char *SYS_GetPGDir( char *padir )
 {
 	
-#if defined(linux_i386) || defined(irix_mips)
+#if defined(__unix__) || defined(__linux__) || defined(linux_i386) || defined(irix_mips)
 	memset( text, 0, 128 );
 	strcat( text, padir );
 	strcat( text, "/" );

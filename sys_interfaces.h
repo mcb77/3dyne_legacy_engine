@@ -47,7 +47,7 @@
 
 
 // let's get the access function
-#if defined(linux_i386) || defined(irix_mips)
+#if defined(__unix__) || defined(__linux__) || defined(linux_i386) || defined(irix_mips)
 	#include <unistd.h>
 	#include <alloca.h>
 #elif defined(win32_x86)

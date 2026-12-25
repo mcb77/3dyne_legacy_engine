@@ -169,10 +169,10 @@ public:
 private:
     file_handle() : is_mapped_(false) {}
     
-    file_handle( const file_handle & );
-    file_handle &operator=( const file_handle & );
+    file_handle( const file_handle & ) = delete;
+    file_handle &operator=( const file_handle & ) = delete;
     
-    std::auto_ptr<file> file_; // WARNING: keep this class non-copyable!
+    std::unique_ptr<file> file_; // WARNING: keep this class non-copyable!
     bool is_mapped_;
 };
 }
