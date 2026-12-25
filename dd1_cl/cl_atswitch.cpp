@@ -127,6 +127,12 @@ static void RunSwitch( cl_ati_t *atif )
 	{
 		_switch->ev_valid = false;
 
+		if ( atif->frame_count > 0 && _switch->ev_state != _switch->state )
+		{
+			vec3d_t	dummy = { 0, 0, 0 };
+			g_api.SND_AddJobByName( "sound.test1", SND_TYPE_LOCAL, 2, dummy );
+		}
+
 //		if ( _switch->ev_state != _switch->state )
 		{
 			_switch->state = _switch->ev_state;

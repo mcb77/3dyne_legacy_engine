@@ -83,6 +83,7 @@ static void RunExplosion( cl_ati_t *atif )
 		{
 
 			explosion->is_init = true;
+			g_api.SND_AddJobByName( "sound.env.squall1", SND_TYPE_NORMAL, 3, explosion->origin );
 			for ( i = 0; i < 5; i++ )
 			{
 				vec3d_t		v;
@@ -343,6 +344,7 @@ static void RunExplosion( cl_ati_t *atif )
 		{
 
 			explosion->is_init = true;
+			g_api.SND_AddJobByName( "sound.env.windblow1", SND_TYPE_NORMAL, 2, explosion->origin );
 			for ( i = 0; i < 5; i++ )
 			{
 				vec3d_t		v;

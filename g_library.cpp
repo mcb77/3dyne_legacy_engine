@@ -86,6 +86,9 @@ void G_LibInit()
 
 	g_api.GI_ResourceSearch = GI_ResourceSearch;
 	g_api.GI_ReadClass = GI_ReadClass;
+
+	g_api.SND_AddJob = SND_AddJob;
+	g_api.SND_AddJobByName = SND_AddJobByName;
 }
 
 int G_LibLoad( l_library_t *lib )

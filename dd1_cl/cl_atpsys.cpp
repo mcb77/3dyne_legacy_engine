@@ -350,6 +350,11 @@ void PsysRunManipulation_fire2( cl_at_psys_t *psys )
 			}
 			psys->manipulation_fieldspace = PSYS_CreateFieldSpaceFromFieldSpace( psys->initial_fieldspace );
 			PSYS_FieldSpaceManipulateVec( psys->manipulation_fieldspace, mvec );	
+
+			if ( (rand() & 1) == 0 )
+				g_api.SND_AddJobByName( "sound.env.squall1", SND_TYPE_NORMAL, 1, psys->origin );
+			else
+				g_api.SND_AddJobByName( "sound.env.squall2", SND_TYPE_NORMAL, 1, psys->origin );
 		}
 	}
 
@@ -389,6 +394,11 @@ static void PsysRunManipulation_fire1( cl_at_psys_t *psys )
 			}
 			psys->manipulation_fieldspace = PSYS_CreateFieldSpaceFromFieldSpace( psys->initial_fieldspace );
 			PSYS_FieldSpaceManipulateVec( psys->manipulation_fieldspace, mvec );	
+
+			if ( (rand() & 1) == 0 )
+				g_api.SND_AddJobByName( "sound.env.squall1", SND_TYPE_NORMAL, 1, psys->origin );
+			else
+				g_api.SND_AddJobByName( "sound.env.squall2", SND_TYPE_NORMAL, 1, psys->origin );
 		}
 		if ( psys->count == 1 )
 		{	
@@ -400,6 +410,11 @@ static void PsysRunManipulation_fire1( cl_at_psys_t *psys )
 			}
 			psys->manipulation_fieldspace = PSYS_CreateFieldSpaceFromFieldSpace( psys->initial_fieldspace );
 			PSYS_FieldSpaceManipulateVec( psys->manipulation_fieldspace, mvec );	
+
+			if ( (rand() & 1) == 0 )
+				g_api.SND_AddJobByName( "sound.env.squall1", SND_TYPE_NORMAL, 1, psys->origin );
+			else
+				g_api.SND_AddJobByName( "sound.env.squall2", SND_TYPE_NORMAL, 1, psys->origin );
 		}		
 		if ( psys->count == 2 )
 		{

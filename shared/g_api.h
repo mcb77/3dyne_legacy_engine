@@ -56,6 +56,11 @@
 #define API_LESS	( -1 )
 #define API_MORE	( -2 )
 
+#ifndef SND_TYPE_LOCAL
+#define SND_TYPE_LOCAL	( 1 )
+#define SND_TYPE_NORMAL	( 2 )
+#endif
+
 // api exported from main game to shared lib
 typedef struct {
 	int	version;
@@ -116,6 +121,10 @@ typedef struct {
 // io
 	g_resource_t * (*GI_ResourceSearch)( const char *name );
 	hobj_t * (*GI_ReadClass)( char *path );
+
+// sound
+	int (*SND_AddJob)( g_resource_t *res, int type, int pri, vec3d_t origin );
+	int (*SND_AddJobByName)( const char *name, int type, int pri, vec3d_t origin );
 } g_api_t;
 
 

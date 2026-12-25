@@ -140,6 +140,11 @@ static void RunRocket( cl_ati_t *atif )
 		rocket->ri_model.md = CL_CreateModelFromResourceName( "rocket1" );		
 		for ( i = 0; i < 3; i++ )                                               
 			Vec3dCopy( rocket->ri_model.ref_axis[i], axis[i] );                
+
+		if ( rocket->u_ipo_mask )
+			g_api.SND_AddJobByName( "sound.shot", SND_TYPE_NORMAL, 2, rocket->u_ipo1 );
+		else
+			g_api.SND_AddJobByName( "sound.shot", SND_TYPE_LOCAL, 2, rocket->origin );
 	}
 
 	if ( rocket->u_ipo_mask )

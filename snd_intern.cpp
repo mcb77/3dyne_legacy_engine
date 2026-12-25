@@ -59,7 +59,7 @@ void SND_CalcDistanceAndStereo( fp_t *dist, fp_t *dot, vec3d_t origin )
 	*dist /= 1024.0;
 	
 	Vec3dUnify( distvec );
-	*dot = Vec2dDotProduct( snd_view, distvec );
+	*dot = Vec3dDotProduct( snd_view, distvec );
 	
 #endif
 

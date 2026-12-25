@@ -111,7 +111,7 @@ int SST_StartUp( sst_spec_t *spec )
 	desired.freq = 22050;
 	desired.format = AUDIO_S16LSB;
 	desired.channels = 2;
-	desired.samples = 1024;
+	desired.samples = 256;
 	desired.callback = FillAudio;
 	desired.userdata = nullptr;
 
@@ -128,6 +128,9 @@ int SST_StartUp( sst_spec_t *spec )
 
 	sdl_paused = 1;
 	isup = 1;
+
+	__named_message( "\tSDL2 audio opened: %d Hz, %d ch, %d samples\n",
+		obtained.freq, obtained.channels, obtained.samples );
 
 	return 0;
 }
