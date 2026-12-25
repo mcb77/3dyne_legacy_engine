@@ -186,6 +186,7 @@ typedef enum
 	gfxStyle_shotgun_fire,
 	gfxStyle_shotgun_hit,
 	gfxStyle_shotgun_blood,
+	gfxStyle_chainsaw_hit,
 
 	gfxStyle_num
 } gfxStyle;

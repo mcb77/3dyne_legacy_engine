@@ -1220,6 +1220,91 @@ static void PlayerFireShotgun( ati_t *atif, at_player_t *player )
 	}
 }
 
+static void PlayerFireChainsaw( ati_t *atif, at_player_t *player )
+{
+	const fp_t	RANGE = 115.0f;
+	static const fp_t sweep_x[3] = { 0.0f, 0.14f, -0.14f };
+	vec3d_t		fwd, up_ref = { 0.0f, 1.0f, 0.0f }, right;
+	ati_t		*hit_target = NULL;
+	vec3d_t		hit_pos;
+	bool_t		hit_wall = false;
+	vec3d_t		wall_pos;
+	int		i;
+
+	Vec3dCopy( fwd, player->dir );
+	Vec3dUnify( fwd );
+	Vec3dCrossProduct( right, up_ref, fwd );
+	if ( Vec3dLen( right ) < 0.01f )
+		Vec3dInit( right, 1.0f, 0.0f, 0.0f );
+	else
+		Vec3dUnify( right );
+
+	for ( i = 0; i < 3; i++ )
+	{
+		vec3d_t rdir;
+		Vec3dCopy( rdir, fwd );
+		Vec3dMA( rdir, sweep_x[i], right, rdir );
+		Vec3dUnify( rdir );
+
+		fp_t u_wall = L_TraceClipLineMove( player->origin, rdir, RANGE );
+		sg_hit_victim = NULL;
+		fp_t u_obj = L_CollideMapClipLine( atif, player->origin, rdir, RANGE, ShotgunCheck_func );
+
+		if ( sg_hit_victim && u_obj >= 0.0f && u_obj < u_wall && u_obj < 0.99f )
+		{
+			hit_target = sg_hit_victim;
+			Vec3dMA( hit_pos, u_obj * RANGE, rdir, player->origin );
+			break;
+		}
+		else if ( i == 0 && u_wall < 0.85f )
+		{
+			hit_wall = true;
+			Vec3dMA( wall_pos, u_wall * RANGE - 4.0f, rdir, player->origin );
+		}
+	}
+
+	if ( hit_target )
+	{
+		vec3d_t		kill_origin;
+		vec3d_t		rel_min = { -64, -64, -64 };
+		vec3d_t		rel_max = {  64,  64,  64 };
+
+		Vec3dMA( kill_origin, -16.0f, fwd, hit_pos );
+		// 36+ damage per rapid slice -> 3 slices (~0.33s) shreds & triggers 3D gibs!
+		hit_target->ftbl->Hurt( hit_target, atif, kill_origin, 54.0f );
+
+		{
+			byte_iter_t frm;
+			PackFrame_Begin( bi_out, &frm );
+			ByteIter_Packi( &frm, UNIQUE_INVALIDE );
+			ByteIter_Packi( &frm, eventType_client_gfx_create );
+			ByteIter_Packi( &frm, gfxStyle_chainsaw_hit );
+			ByteIter_Pack3fv( &frm, hit_pos );
+			PackFrame_End( bi_out, &frm );
+		}
+		{
+			byte_iter_t frm;
+			PackFrame_Begin( bi_out, &frm );
+			ByteIter_Packi( &frm, UNIQUE_INVALIDE );
+			ByteIter_Packi( &frm, eventType_client_proxy_killbox );
+			ByteIter_Pack3fv( &frm, kill_origin );
+			ByteIter_Pack3fv( &frm, rel_min );
+			ByteIter_Pack3fv( &frm, rel_max );
+			PackFrame_End( bi_out, &frm );
+		}
+	}
+	else if ( hit_wall )
+	{
+		byte_iter_t frm;
+		PackFrame_Begin( bi_out, &frm );
+		ByteIter_Packi( &frm, UNIQUE_INVALIDE );
+		ByteIter_Packi( &frm, eventType_client_gfx_create );
+		ByteIter_Packi( &frm, gfxStyle_shotgun_hit );
+		ByteIter_Pack3fv( &frm, wall_pos );
+		PackFrame_End( bi_out, &frm );
+	}
+}
+
 static void RunPlayer( ati_t *atif, atiRun run )
 {
 	at_player_t	*player;
@@ -1294,7 +1379,16 @@ static void RunPlayer( ati_t *atif, atiRun run )
 		}
 		if ( player->ev_shoot )
 		{
-			if ( player->ev_weapon == 1 )
+			if ( player->ev_weapon == 2 )
+			{
+				// GUCCI Chainsaw: rapid melee shredding every 110 msec
+				if ( sv_time - player->time_last_shoot > 110 && !player->is_dead )
+				{
+					PlayerFireChainsaw( atif, player );
+					player->time_last_shoot = sv_time;
+				}
+			}
+			else if ( player->ev_weapon == 1 )
 			{
 				// Shotgun: 10-pellet spread blast every 750 msec
 				if ( sv_time - player->time_last_shoot > 750 && !player->is_dead )

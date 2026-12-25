@@ -91,6 +91,8 @@ typedef struct cl_at_view_s
 	ri_model_t	ri_model;
 	int		model_kind;
 	int		model_anim;
+	int		pain_variant;
+	bool_t		was_pain;
 	bool_t		gibbed_this_death;
 
 	// player hud
@@ -502,12 +504,21 @@ static void RunView( cl_ati_t *atif )
 						fp_t dx = view->ipo2[0] - view->ipo1[0];
 						fp_t dz = view->ipo2[2] - view->ipo1[2];
 						bool_t is_dead = ( view->u_move & playerMove_dead ) ? true : false;
+						bool_t is_pain = ( view->u_move & playerMove_pain ) ? true : false;
 						bool_t is_jump = ( view->u_move & playerMove_jump ) ? true : false;
 						bool_t is_moving = ( !is_dead && ( dx*dx + dz*dz > 0.25f ) ) ? true : false;
+
+						if ( is_pain && !view->was_pain )
+						{
+							view->pain_variant = ( rand() & 1 );
+						}
+						view->was_pain = is_pain;
 
 						int desired_anim = 1; // idle
 						if ( is_dead )
 							desired_anim = 4; // dead
+						else if ( is_pain )
+							desired_anim = view->pain_variant ? 6 : 5; // pain2 or pain1
 						else if ( is_jump )
 							desired_anim = 3; // jump
 						else if ( is_moving )
@@ -520,6 +531,10 @@ static void RunView( cl_ati_t *atif )
 							{
 								if ( desired_anim == 4 )
 									CL_ModelSetMoveByName( view->ri_model.md, "dead" );
+								else if ( desired_anim == 6 )
+									CL_ModelSetMoveByName( view->ri_model.md, "pain2" );
+								else if ( desired_anim == 5 )
+									CL_ModelSetMoveByName( view->ri_model.md, "pain1" );
 								else if ( desired_anim == 3 )
 									CL_ModelSetMoveByName( view->ri_model.md, "jump" );
 								else if ( desired_anim == 2 )

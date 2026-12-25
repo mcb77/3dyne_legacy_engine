@@ -1800,6 +1800,7 @@ void GC_ClientInputUpdate()
 	// Direct weapon selection BEFORE SHI_Update (which clears keventlist[k].sym!)
 	if ( !gc_isshell && !strcmp( menupage, "none" ) )
 	{
+		static const char *weapon_names[3] = { "Rocket Launcher", "Shotgun", "GUCCI Chainsaw" };
 		int ev_n = (int)keventlist[0].sym;
 		int k;
 		for ( k = 1; k < ev_n; k++ )
@@ -1818,9 +1819,19 @@ void GC_ClientInputUpdate()
 				new_w = 1;
 				matched = true;
 			}
-			else if ( keventlist[k].sym == GSK_BUTTON4 || keventlist[k].sym == GSK_BUTTON5 )
+			else if ( keventlist[k].sym == '3' )
 			{
-				new_w = 1 - gc_state->i_weapon;
+				new_w = 2;
+				matched = true;
+			}
+			else if ( keventlist[k].sym == GSK_BUTTON4 )
+			{
+				new_w = ( gc_state->i_weapon + 1 ) % 3;
+				matched = true;
+			}
+			else if ( keventlist[k].sym == GSK_BUTTON5 )
+			{
+				new_w = ( gc_state->i_weapon + 2 ) % 3;
 				matched = true;
 			}
 
@@ -1831,7 +1842,7 @@ void GC_ClientInputUpdate()
 				{
 					gc_state->i_weapon = new_w;
 					gc_state->vm_swap_time = ms_rfbegin;
-					SHV_Printf( "weapon: %s\n", ( new_w == 1 ) ? "Shotgun" : "Rocket Launcher" );
+					SHV_Printf( "weapon: %s\n", weapon_names[new_w] );
 				}
 			}
 		}
@@ -2092,16 +2103,16 @@ void GC_DoRFDraw()
 				if ( j == 1 && ri_vplayer )
 				{
 					static bool_t		vm_init = false;
-					static md_coordsys_t	vm_cs[2];
-					static md_submodel_t	vm_sm[2];
-					static u_list_t		vm_list[2];
+					static md_coordsys_t	vm_cs[3];
+					static md_submodel_t	vm_sm[3];
+					static u_list_t		vm_list[3];
 
 					if ( !vm_init )
 					{
-						const char *sub_names[2] = { "submd.rlaunch1.main", "submd.shotgun1.main" };
-						const char *tex_names[2] = { "gltex.rlaunch1.skin", "gltex.shotgun1.skin" };
+						const char *sub_names[3] = { "submd.rlaunch1.main", "submd.shotgun1.main", "submd.chainsaw1.main" };
+						const char *tex_names[3] = { "gltex.rlaunch1.skin", "gltex.shotgun1.skin", "gltex.chainsaw1.skin" };
 						int wi;
-						for ( wi = 0; wi < 2; wi++ )
+						for ( wi = 0; wi < 3; wi++ )
 						{
 							memset( &vm_cs[wi], 0, sizeof( md_coordsys_t ) );
 							memset( &vm_sm[wi], 0, sizeof( md_submodel_t ) );
@@ -2111,6 +2122,11 @@ void GC_DoRFDraw()
 							{
 								Vec3dInit( vm_sm[wi].scale, -34.0f, 34.0f, 34.0f );
 								vm_sm[wi].yaw = 90.0f;
+							}
+							else if ( wi == 1 )
+							{
+								Vec3dInit( vm_sm[wi].scale, 42.0f, 42.0f, 42.0f );
+								vm_sm[wi].yaw = 0.0f;
 							}
 							else
 							{
@@ -2127,8 +2143,11 @@ void GC_DoRFDraw()
 						vm_init = true;
 					}
 
-					int w = ( gc_state->i_weapon == 1 && vm_sm[1].res_submd ) ? 1 : 0;
-					msec_t fire_cd = ( w == 1 ) ? 750 : 500;
+					int w = gc_state->i_weapon;
+					if ( w < 0 || w > 2 || !vm_sm[w].res_submd )
+						w = 0;
+
+					msec_t fire_cd = ( w == 1 ) ? 750 : ( ( w == 2 ) ? 110 : 500 );
 					if ( gc_state->i_shoot && ( ms_rfbegin - gc_state->vm_fire_time > fire_cd ) )
 					{
 						gc_state->vm_fire_time = ms_rfbegin;
@@ -2144,8 +2163,9 @@ void GC_DoRFDraw()
 					fp_t bob_x = cos( gc_state->vm_bob_phase ) * 0.9f * bob_amp;
 					fp_t bob_y = -fabs( sin( gc_state->vm_bob_phase ) ) * 1.1f * bob_amp;
 
-					// Fire recoil + shotgun pump-action tilt
-					fp_t kick_z = 0.0f, kick_pitch = 0.0f, kick_roll = 0.0f;
+					// Fire recoil / shotgun pump / chainsaw idle purr & rev-lunge!
+					fp_t kick_x = 0.0f, kick_y = 0.0f, kick_z = 0.0f;
+					fp_t kick_pitch = 0.0f, kick_roll = 0.0f, aim_yaw = -92.0f;
 					msec_t fire_age = ms_rfbegin - gc_state->vm_fire_time;
 					if ( w == 0 && fire_age < 320 )
 					{
@@ -2163,13 +2183,32 @@ void GC_DoRFDraw()
 						}
 						else
 						{
-							// Pump-action rack tilt & roll!
 							fp_t pt = ( fire_age - 220.0f ) / 400.0f;
 							fp_t wave = sin( pt * M_PI );
 							kick_z = -2.2f * wave;
 							kick_pitch = -12.0f * wave;
 							kick_roll = -14.0f * wave;
 						}
+					}
+					else if ( w == 2 )
+					{
+						// Classic DOOM/Evil Dead diagonal across-body idle stance showing off the GUCCI blade,
+						// swinging forward toward the crosshair when revving/cutting!
+						static fp_t cs_rev = 0.0f;
+						fp_t target_rev = gc_state->i_shoot ? 1.0f : 0.0f;
+						fp_t blend = ( ms_rfdelta * 0.001f ) * 14.0f;
+						if ( blend > 1.0f ) blend = 1.0f;
+						cs_rev += ( target_rev - cs_rev ) * blend;
+
+						aim_yaw = -48.0f - cs_rev * 36.0f;    // -48 deg diagonal left-to-right idle -> -84 deg forward cut
+						kick_pitch = -12.0f + cs_rev * 10.0f; // pitched slightly up idle -> level when cutting
+						kick_roll = 10.0f - cs_rev * 24.0f;   // angled slightly toward viewer -> cutting roll
+
+						fp_t vib = 0.16f + cs_rev * 0.65f;
+						fp_t t_ms = (fp_t)( ms_rfbegin % 10000 );
+						kick_x = sin( t_ms * 0.095f ) * vib + cs_rev * 1.5f;
+						kick_y = cos( t_ms * 0.125f ) * vib + cs_rev * 1.5f;
+						kick_z = cs_rev * 3.8f;
 					}
 
 					// Weapon swap drop/raise
@@ -2189,12 +2228,14 @@ void GC_DoRFDraw()
 						vec3d_t		zero_org = { 0, 0, 0 };
 
 						if ( w == 0 )
-							Vec3dInit( vm_org, 11.5f + bob_x, -11.0f + bob_y + swap_y, 17.0f + kick_z );
+							Vec3dInit( vm_org, 11.5f + bob_x + kick_x, -11.0f + bob_y + swap_y + kick_y, 17.0f + kick_z );
+						else if ( w == 1 )
+							Vec3dInit( vm_org, 9.8f + bob_x + kick_x, -9.2f + bob_y + swap_y + kick_y, 18.0f + kick_z );
 						else
-							Vec3dInit( vm_org, 9.8f + bob_x, -9.2f + bob_y + swap_y, 18.0f + kick_z );
+							Vec3dInit( vm_org, -6.5f + bob_x + kick_x, -10.2f + bob_y + swap_y + kick_y, 22.5f + kick_z );
 
 						// Weapon model muzzle is +X, top is +Y: roll pitches muzzle up, pitch rolls around barrel, yaw aims +Z
-						Matrix3SetupRotate( vm_axis, -kick_pitch * D2R, kick_roll * D2R, -92.0f * D2R );
+						Matrix3SetupRotate( vm_axis, -kick_pitch * D2R, kick_roll * D2R, aim_yaw * D2R );
 						G_SetupModel( &vm_cs[w], vm_org, vm_axis );
 
 						R_BE_SetVertexMatrix( &id_mat );

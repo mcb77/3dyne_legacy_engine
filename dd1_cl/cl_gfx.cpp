@@ -82,4 +82,12 @@ void CL_CreateGfxFromEvent( byte_iter_t *bi )
 		expl = CL_CreateExplosion( origin, explosionStyle_blood1 );
 		U_ListInsertAtHead( &cl_ati_wakeup_list, expl );
 	}
+	else if ( gfx_style == gfxStyle_chainsaw_hit )
+	{
+		cl_ati_t	*expl;
+
+		g_api.SND_AddJobByName( "sound.test1", SND_TYPE_NORMAL, 3, origin );
+		expl = CL_CreateExplosion( origin, explosionStyle_blood1 );
+		U_ListInsertAtHead( &cl_ati_wakeup_list, expl );
+	}
 }
