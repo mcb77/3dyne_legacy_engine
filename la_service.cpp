@@ -222,23 +222,11 @@ void LA_DrawStringCRT( const char *string, int x, int y )
 	int	rx, ry;
 
 	TFUNC_ENTER;
-	R_Draw2dSetDrawMode( DRAW2D_DRAWMODE_ADD_RGB );
-	R_Draw2dSetColor3f( 0.1, 0.6, 0.1 );
+	R_Draw2dSetDrawMode( DRAW2D_DRAWMODE_ARGB );
+	R_Draw2dSetColor3f( 0.2, 1.0, 0.2 );
 	R_Draw2dSetTexture( r_font16->texobj );
-#if 0
-	if( gc_renderframe%64 > 40 )
-	{
-		ry = y + (gc_renderframe&2 );
-		rx = x;
-	}
-	else
-	{	
-		rx = x + (gc_renderframe&2 );
-		ry = y;
-	}
-#endif
 
-	ry = y; // + (gc_renderframe&2);
+	ry = y;
 	rx = x;
 
 	for( ;; )
@@ -246,11 +234,8 @@ void LA_DrawStringCRT( const char *string, int x, int y )
 		if( !*string )
 			break;
 
-		LA_FontTexel16( toupper( *string ) + 128, &tx, &ty, &twidth, &theight );
-		if( ( *string >= 97 ) && ( *string <= 122 ) )
-			R_Draw2dTexRect( rx, ry, 16, 16 - 2, tx, ty, twidth, theight );
-		else
-			R_Draw2dTexRect( rx, ry, 16, 16, tx, ty, twidth, theight );
+		LA_FontTexel16( (unsigned char)(*string), &tx, &ty, &twidth, &theight );
+		R_Draw2dTexRect( rx, ry, 16, 16, tx, ty, twidth, theight );
 
 		rx += 16;
 		string++;
@@ -264,23 +249,11 @@ void LA_DrawString80CRT( const char *string, int x, int y )
 	int	rx, ry;
 
 	TFUNC_ENTER;
-	R_Draw2dSetDrawMode( DRAW2D_DRAWMODE_ADD_RGB );
-	R_Draw2dSetColor3f( 0.1, 0.6, 0.1 );
+	R_Draw2dSetDrawMode( DRAW2D_DRAWMODE_ARGB );
+	R_Draw2dSetColor3f( 0.2, 1.0, 0.2 );
 	R_Draw2dSetTexture( r_font16->texobj );
-#if 0
-	if( gc_renderframe%64 > 40 )
-	{
-		ry = y + (gc_renderframe&2 );
-		rx = x;
-	}
-	else
-	{	
-		rx = x + (gc_renderframe&2 );
-		ry = y;
-	}
-#endif
 
-	ry = y; // + (gc_renderframe&2);
+	ry = y;
 	rx = x;
 
 	for( ;; )
@@ -288,12 +261,8 @@ void LA_DrawString80CRT( const char *string, int x, int y )
 		if( !*string )
 			break;
 
-		LA_FontTexel16( toupper( *string ) + 128, &tx, &ty, &twidth, &theight );
-
-		if( ( *string >= 97 ) && ( *string <= 122 ) )
-			R_Draw2dTexRect( rx, ry, 8, 16 - 2, tx, ty, twidth, theight );
-		else
-			R_Draw2dTexRect( rx, ry, 8, 16, tx, ty, twidth, theight );
+		LA_FontTexel16( (unsigned char)(*string), &tx, &ty, &twidth, &theight );
+		R_Draw2dTexRect( rx, ry, 8, 16, tx, ty, twidth, theight );
 		rx += 8;
 		string++;
 	}
@@ -320,9 +289,9 @@ void LA_DrawCharCRT( char c, int x, int y )
 	int	ry;
 	
 	TFUNC_ENTER;
-	R_Draw2dSetDrawMode( DRAW2D_DRAWMODE_ADD_RGB );
+	R_Draw2dSetDrawMode( DRAW2D_DRAWMODE_ARGB );
 
-	LA_FontTexel16( c + 128, &tx, &ty, &twidth, &theight );
+	LA_FontTexel16( (unsigned char)c, &tx, &ty, &twidth, &theight );
 	R_Draw2dSetTexture( r_font16->texobj );
 
 
@@ -331,7 +300,7 @@ void LA_DrawCharCRT( char c, int x, int y )
 	else
 		ry = y;
 	
-	R_Draw2dSetColor3f( 0.1, 0.6, 0.1 );
+	R_Draw2dSetColor3f( 0.2, 1.0, 0.2 );
 	R_Draw2dTexRect( x, ry, 16, 16, tx, ty, twidth, theight );
 	TFUNC_LEAVE;
 }

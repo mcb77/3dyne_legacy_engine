@@ -237,11 +237,12 @@ void SHV_PutString( char * string )
 
 void SHV_Draw( int x, int y )
 {
-	char	tmp[78];
+	char	tmp[79];
 	char	curs[2];
 
 	tmp[0] = '>';
-	memcpy( &tmp[1], lineptr >= 77?inputline + ( lineptr - 77):inputline, 77 );
+	memcpy( &tmp[1], lineptr >= 77 ? inputline + ( lineptr - 77 ) : inputline, 77 );
+	tmp[78] = '\0';
 
 //	LA_DrawTgaByName( "misc/conback.tga", x, y, 640, 240, DRAW2D_DRAWMODE_REPLACE );
 	LA_DrawGltexByName( "misc.tex.conback1", x, y, 320, 320, DRAW2D_DRAWMODE_REPLACE );
