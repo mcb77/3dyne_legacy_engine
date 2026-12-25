@@ -2109,12 +2109,12 @@ void GC_DoRFDraw()
 							vm_sm[wi].res_gltex = G_ResourceSearch( g_rs, tex_names[wi] );
 							if ( wi == 0 )
 							{
-								Vec3dInit( vm_sm[wi].scale, -30.0f, 30.0f, 30.0f );
+								Vec3dInit( vm_sm[wi].scale, -34.0f, 34.0f, 34.0f );
 								vm_sm[wi].yaw = 90.0f;
 							}
 							else
 							{
-								Vec3dInit( vm_sm[wi].scale, 36.0f, 36.0f, 36.0f );
+								Vec3dInit( vm_sm[wi].scale, 42.0f, 42.0f, 42.0f );
 								vm_sm[wi].yaw = 0.0f;
 							}
 							U_InitList( &vm_list[wi] );
@@ -2189,12 +2189,12 @@ void GC_DoRFDraw()
 						vec3d_t		zero_org = { 0, 0, 0 };
 
 						if ( w == 0 )
-							Vec3dInit( vm_org, 13.5f + bob_x, -12.5f + bob_y + swap_y, 32.0f + kick_z );
+							Vec3dInit( vm_org, 11.5f + bob_x, -11.0f + bob_y + swap_y, 17.0f + kick_z );
 						else
-							Vec3dInit( vm_org, 11.5f + bob_x, -10.5f + bob_y + swap_y, 31.0f + kick_z );
+							Vec3dInit( vm_org, 9.8f + bob_x, -9.2f + bob_y + swap_y, 18.0f + kick_z );
 
 						// Weapon model muzzle is +X, top is +Y: roll pitches muzzle up, pitch rolls around barrel, yaw aims +Z
-						Matrix3SetupRotate( vm_axis, -kick_pitch * D2R, kick_roll * D2R, -93.0f * D2R );
+						Matrix3SetupRotate( vm_axis, -kick_pitch * D2R, kick_roll * D2R, -92.0f * D2R );
 						G_SetupModel( &vm_cs[w], vm_org, vm_axis );
 
 						R_BE_SetVertexMatrix( &id_mat );

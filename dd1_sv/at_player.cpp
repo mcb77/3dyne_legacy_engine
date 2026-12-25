@@ -1305,16 +1305,50 @@ static void RunPlayer( ati_t *atif, atiRun run )
 			}
 			else
 			{
-				// Rocket launcher: shoots every 500 msec
+				// Rocket launcher: shoots every 500 msec from right-hand launcher muzzle converging on crosshair
 				if ( sv_time - player->time_last_shoot > 500 && !player->is_dead )
 				{
 					unique_t	id_rocket;
 					hobj_t		*obj_rocket;
+					vec3d_t		fwd, up_ref = { 0.0f, 1.0f, 0.0f }, right, up;
+					vec3d_t		muzzle_ofs, muzzle_dir, muzzle_org, aim_pt, rocket_dir;
+					fp_t		ofs_len, u_muzzle, u_aim;
+
+					Vec3dCopy( fwd, player->dir );
+					Vec3dUnify( fwd );
+					Vec3dCrossProduct( right, up_ref, fwd );
+					if ( Vec3dLen( right ) < 0.01f )
+						Vec3dInit( right, 1.0f, 0.0f, 0.0f );
+					else
+						Vec3dUnify( right );
+					Vec3dCrossProduct( up, fwd, right );
+					Vec3dUnify( up );
+
+					// Find crosshair aim target so muzzle-launched rocket still hits dead center
+					u_aim = L_TraceClipLineMove( player->origin, fwd, 1024.0f );
+					fp_t aim_dist = u_aim * 1024.0f;
+					if ( aim_dist < 64.0f )
+						aim_dist = 64.0f;
+					Vec3dMA( aim_pt, aim_dist, fwd, player->origin );
+
+					// Muzzle position matching first-person rlaunch1 barrel (+right, -up, +fwd)
+					Vec3dScale( muzzle_ofs, 14.0f, fwd );
+					Vec3dMA( muzzle_ofs, 9.5f, right, muzzle_ofs );
+					Vec3dMA( muzzle_ofs, -7.5f, up, muzzle_ofs );
+
+					ofs_len = Vec3dLen( muzzle_ofs );
+					Vec3dCopy( muzzle_dir, muzzle_ofs );
+					Vec3dUnify( muzzle_dir );
+					u_muzzle = L_TraceClipLineMove( player->origin, muzzle_dir, ofs_len );
+					Vec3dMA( muzzle_org, ( u_muzzle < 0.99f ? u_muzzle * 0.8f : 1.0f ) * ofs_len, muzzle_dir, player->origin );
+
+					Vec3dSub( rocket_dir, aim_pt, muzzle_org );
+					Vec3dUnify( rocket_dir );
 
 					id_rocket = g_api.Map_GetUniqueID();
 					obj_rocket = EasyNewClassFromID( "rocket", id_rocket );
-					EasyNewVec3d( obj_rocket, "origin", player->origin );
-					EasyNewVec3d( obj_rocket, "dir", player->dir );
+					EasyNewVec3d( obj_rocket, "origin", muzzle_org );
+					EasyNewVec3d( obj_rocket, "dir", rocket_dir );
 					EasyNewClsref( obj_rocket, "owner", atif->ati_obj );
 					
 					L_SpawnTmpObject( obj_rocket, ATI_CreateRocket );
