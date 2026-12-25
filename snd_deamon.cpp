@@ -237,10 +237,20 @@ int SND_AddJob( g_resource_t *res, int type, int pri, vec3d_t origin )
 	}
 
 	
+	// Prefer a free channel first before stealing a lower-priority active channel
 	for( i = 0; i < SND_CHANNEL_NUM; i++ )
 	{
-		if( ( channels[i].pri < pri ) || ( !channels[i].data ))
+		if( !channels[i].data )
 			break;
+	}
+
+	if( i >= SND_CHANNEL_NUM )
+	{
+		for( i = 0; i < SND_CHANNEL_NUM; i++ )
+		{
+			if( channels[i].pri < pri )
+				break;
+		}
 	}
 	
 	// hmm no unimportant sound to drop. drop equal

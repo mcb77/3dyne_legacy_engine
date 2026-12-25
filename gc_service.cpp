@@ -76,7 +76,7 @@
 //#include "shape_instance.h"
 //#include "tess_simple_face.h"
 
-#define MSEC_WF	( 100 ) // msecs of worldframe 
+#define MSEC_WF	( 20 ) // msecs of worldframe (50 Hz)
 #define GC_ISWORLDFRAME ( 1 )
 #define GC_ISRENDERFRAME ( 2 )
 
@@ -1424,7 +1424,7 @@ void GC_MainLoop()
 			SND_Update();
 			gc_localworldframe++;
 
-			if( !(gc_localworldframe%10) )
+			if( !(gc_localworldframe % (1000 / MSEC_WF)) )
 				SHV_ScrollSOut();
 			
 			ms_wfbegin = SYS_GetMsec();
@@ -1905,9 +1905,12 @@ void GC_DoRFDraw()
 	COUNT_RESET( count_be_num_flush );
 	COUNT_RESET( count_be_num_tri );
 
-	gc_textcursor = ( (gc_localworldframe/4)&1 )+ 1;  // 1 or 2
-	
-	gc_graphcursor = graphcursor[gc_localworldframe%4];
+	{
+		int cursor_tick = gc_localworldframe / (100 / MSEC_WF);
+		gc_textcursor = ( (cursor_tick/4)&1 ) + 1;  // 1 or 2
+
+		gc_graphcursor = graphcursor[cursor_tick%4];
+	}
 
 	// Fake render draw call
 	// set render_origin from ipo
@@ -1973,6 +1976,14 @@ void GC_DoRFDraw()
 				Matrix3SetupRotate( render_matrix, 0*D2R, gc_state->i_lat*D2R, gc_state->i_lon*D2R );
 				R_BE_SetVertexMatrix( &render_matrix );
 				R_BE_SetVertexOrigin( ri_vplayer->origin );
+
+				{ // update 3D audio listener to active player view
+					fp_t theta = gc_state->i_lon * D2R;
+					Vec3dCopy( snd_origin, ri_vplayer->origin );
+					snd_view[0] = cos( theta );
+					snd_view[1] = 0.0;
+					snd_view[2] = -sin( theta );
+				}
 				
 				goto render;
 			}
@@ -1983,6 +1994,14 @@ void GC_DoRFDraw()
 				Matrix3SetupRotate( render_matrix, 0*D2R, ri_vspectator->lat*D2R, ri_vspectator->lon*D2R );
 				R_BE_SetVertexMatrix( &render_matrix );
 				R_BE_SetVertexOrigin( ri_vspectator->origin );
+
+				{ // update 3D audio listener to spectator view
+					fp_t theta = ri_vspectator->lon * D2R;
+					Vec3dCopy( snd_origin, ri_vspectator->origin );
+					snd_view[0] = cos( theta );
+					snd_view[1] = 0.0;
+					snd_view[2] = -sin( theta );
+				}
 				goto render;
 			}		
 			
@@ -2019,15 +2038,6 @@ void GC_DoRFDraw()
 				}
 				
 				R_RenderView();		
-
-				{ // do sound gerecht origin and view
-					fp_t	theta;
-					Vec3dCopy( snd_origin, g_st->render_origin );
-					theta = g_st->view_lon * D2R;
-					snd_view[0] = cos( theta );
-					snd_view[1] = 0.0;
-					snd_view[2] = sin( theta );
-				}	
 			}
 		}
 

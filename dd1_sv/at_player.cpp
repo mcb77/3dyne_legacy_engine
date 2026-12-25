@@ -167,24 +167,29 @@ static void PlayerCheckGround( at_player_t *player )
 
 void PlayerFriction( at_player_t *player )
 {
+	fp_t	dt_scale = sv_delta_sec / 0.1f;
+
 	if ( player->is_dead )
 	{
-			player->velocity[0] *= 0.7;
-			player->velocity[2] *= 0.7;		
+			fp_t	damp = powf( 0.7f, dt_scale );
+			player->velocity[0] *= damp;
+			player->velocity[2] *= damp;		
 	}
 
 	if ( player->is_ground )
 	{
 		if ( player->is_walking )		
 		{
-			player->velocity[0] *= 0.7;
-			player->velocity[2] *= 0.7;
+			fp_t	damp = powf( 0.7f, dt_scale );
+			player->velocity[0] *= damp;
+			player->velocity[2] *= damp;
 		}
 	} 
 	else
 	{
-		player->velocity[0] *= 0.9;
-		player->velocity[2] *= 0.9;
+		fp_t	damp = powf( 0.9f, dt_scale );
+		player->velocity[0] *= damp;
+		player->velocity[2] *= damp;
 	}
       
 }
@@ -256,7 +261,7 @@ void PlayerDeadMove( at_player_t *player )
 {
 	PlayerFriction( player );
 
-  	player->velocity[1] += -64.0;
+  	player->velocity[1] += -640.0 * sv_delta_sec;
 
 	if ( player->is_ground )
 	{
@@ -280,7 +285,7 @@ void PlayerAirMove( at_player_t *player )
 
 	PlayerAccelerate( player, player->vec_forward, player->scale_forward, 3.0 );
 
-  	player->velocity[1] += -64.0;
+  	player->velocity[1] += -640.0 * sv_delta_sec;
 
 	// fall out of the level
 	if ( player->velocity[1] < -1000.0 )

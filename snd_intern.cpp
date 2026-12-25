@@ -48,15 +48,16 @@ void SND_CalcDistanceAndStereo( fp_t *dist, fp_t *dot, vec3d_t origin )
 
 //	printf( "dist: %f\n", *dist );
 
-	if( *dist >= 1024.0 )
+	const fp_t	max_dist = 2048.0;
+
+	if( *dist >= max_dist )
 	{
 		*dist = 0.0;
 		*dot = 0.0;
 		return;
 	}
 
-	*dist = 1024.0 - *dist;
-	*dist /= 1024.0;
+	*dist = ( max_dist - *dist ) / max_dist;
 	
 	Vec3dUnify( distvec );
 	*dot = Vec3dDotProduct( snd_view, distvec );
