@@ -2026,18 +2026,23 @@ void GC_DoRFDraw()
 					R_SetHaloInfos( gc_state->cl.ri_halo_num, gc_state->cl.ri_halos );
 				}
 				
+				R_RenderView();
+
 				//
-				// draw render models
+				// draw render models (after R_RenderView so skybox doesn't overwrite them)
 				//
-				if ( j != 0 )
+				if ( j != 0 && gc_state->cl.ri_model_num > 0 )
 				{
+					glEnable( GL_DEPTH_TEST );
+					glDepthFunc( GL_GEQUAL );
+					glDepthMask( GL_TRUE );
+					glDisable( GL_BLEND );
+					glTexEnvi( GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE );
 					for ( i = 0; i < gc_state->cl.ri_model_num; i++ )
 					{
 						G_DrawModel( gc_state->cl.ri_models[i]->md->cs_root );
 					}
 				}
-				
-				R_RenderView();		
 			}
 		}
 

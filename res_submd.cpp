@@ -70,6 +70,8 @@ res_submd_cache_t * Res_CacheInSUBMD( res_submd_register_t *reg )
 
 	pair = FindHPair( reg->resobj, "path_vsc" );
 	if ( !pair )
+		pair = FindHPair( reg->resobj, "vsc_path" );
+	if ( !pair )
 		__error( "missing key 'path_vsc' in 'submd' resource '%s'\n", reg->resobj->name );
 
        
@@ -137,35 +139,45 @@ res_submd_cache_t * Res_CacheInSUBMD( res_submd_register_t *reg )
 	//
 	
 	pair = FindHPair( reg->resobj, "path_tc" );
-	if ( !pair )
-		__error( "missing key 'path_tc' in 'submd' resource '%s'\n", reg->resobj->name );
-
-	ts = BeginTokenStream( pair->value );
-	if ( !ts )
-		__error( "load of '%s' failed\n", pair->value );
-		
-	
-	tcnum = 0;
-	for(;;)
+	if ( pair )
 	{
-		GetToken( ts );
+		ts = BeginTokenStream( pair->value );
+		if ( !ts )
+			__error( "load of '%s' failed\n", pair->value );
 
-		if ( !strcmp( "end", ts->token ) )
-			break;
-
-		num = atoi( ts->token );
-
-		for ( i = 0; i < num; i++ )
+		tcnum = 0;
+		for(;;)
 		{
 			GetToken( ts );
-			tcs[tcnum][0] = atof( ts->token );
-			GetToken( ts );
-			tcs[tcnum][1] = 1.0-atof( ts->token );
-			tcnum++;
+
+			if ( !strcmp( "end", ts->token ) )
+				break;
+
+			num = atoi( ts->token );
+
+			for ( i = 0; i < num; i++ )
+			{
+				GetToken( ts );
+				tcs[tcnum][0] = atof( ts->token );
+				GetToken( ts );
+				tcs[tcnum][1] = 1.0-atof( ts->token );
+				tcnum++;
+			}
+		}
+
+		EndTokenStream( ts );
+	}
+	else
+	{
+		// legacy submodels (e.g. testguy1) omit path_tc; generate simple UVs
+		tcnum = vrefnum;
+		for ( i = 0; i < vrefnum; i++ )
+		{
+			int vi = vrefs[i];
+			tcs[i][0] = vertices[vi][0] * 0.5f + 0.5f;
+			tcs[i][1] = vertices[vi][1] * 0.5f + 0.5f;
 		}
 	}
-
-	EndTokenStream( ts );
 
 	// terminate cmd 
 	cmds[cmdnum++] = BE_CMD_END;

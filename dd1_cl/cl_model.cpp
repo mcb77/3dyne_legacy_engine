@@ -183,11 +183,16 @@ md_t * CL_CreateModelFromResourceName( const char *name )
 			__error( "can't find resource '%s'\n", pair1->value );
 		
 		pair1 = FindHPair( sm->submodel_obj, "res_gltex" );
-		if ( !pair1 )
-			__error( "missing key 'res_gltex' in submodel\n" );
-		sm->res_gltex = g_api.GI_ResourceSearch( pair1->value );
-		if ( !sm->res_gltex )
-			__error( "can't find resource '%s'\n", pair1->value );
+		if ( pair1 )
+		{
+			sm->res_gltex = g_api.GI_ResourceSearch( pair1->value );
+			if ( !sm->res_gltex )
+				__error( "can't find resource '%s'\n", pair1->value );
+		}
+		else
+		{
+			sm->res_gltex = g_api.GI_ResourceSearch( "gltex.rocket1.skin" );
+		}
 		
 		pair1 = FindHPair( sm->submodel_obj, "coordsys_name" );
 		if ( !pair1 )
@@ -245,7 +250,7 @@ void CL_ModelSetMoveByName( md_t *md, const char *name )
 		if ( !move )
 			continue;
 
-		__named_message( "found move: %s\n", tmp.name );
+//		__named_message( "found move: %s\n", tmp.name );
 
 		cs->current_move = move;
 	}

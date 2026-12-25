@@ -88,6 +88,7 @@ typedef struct cl_at_view_s
 
 	ri_view_t	ri_view;
 	ri_sprite_t	ri_sprite;
+	ri_model_t	ri_model;
 
 	// player hud
 	hud_player_t	hud;
@@ -380,8 +381,25 @@ static void RunView( cl_ati_t *atif )
 				}
 				else
 				{
-					Vec3dCopy( view->ri_sprite.origin, view->origin );
-					g_api.Render_Sprite( &view->ri_sprite );
+					sh_var_t *var_testguy = g_api.SH_GetVar( "cl_testguy" );
+					if ( var_testguy && var_testguy->ivalue )
+					{
+						if ( !view->ri_model.md )
+						{
+							view->ri_model.md = CL_CreateModelFromResourceName( "testguy1" );
+							CL_ModelSetMoveByName( view->ri_model.md, "base_frame" );
+							CL_ModelSetMoveByName( view->ri_model.md, "run1_lower_part" );
+							CL_ModelSetMoveByName( view->ri_model.md, "run1_upper_part" );
+						}
+						Vec3dCopy( view->ri_model.ref_origin, view->origin );
+						Matrix3SetupRotate( view->ri_model.ref_axis, 0.0, 0.0, view->lon * D2R );
+						g_api.Render_Model( &view->ri_model );
+					}
+					else
+					{
+						Vec3dCopy( view->ri_sprite.origin, view->origin );
+						g_api.Render_Sprite( &view->ri_sprite );
+					}
 				}
 			}
 			

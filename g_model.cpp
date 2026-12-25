@@ -139,9 +139,17 @@ void G_DrawSubmodel( md_submodel_t *submodel, vec3d_t origin, vec3d_t axis[3] )
 	R_BE_SetTexcoordArray( cache->tcnum, (vec2d_t *)&cache->data[cache->tc_ofs] );
 
 	glPolygonMode( GL_FRONT_AND_BACK, GL_FILL );
-	glEnable( GL_TEXTURE_2D );
-	glBindTexture( GL_TEXTURE_2D, ((res_gltex_cache_t *)(submodel->res_gltex->res_cache))->texobj );
-	glColor3f( 1.0, 1.0, 1.0 );
+	if ( submodel->res_gltex && submodel->res_gltex->res_cache )
+	{
+		glEnable( GL_TEXTURE_2D );
+		glBindTexture( GL_TEXTURE_2D, ((res_gltex_cache_t *)(submodel->res_gltex->res_cache))->texobj );
+		glColor3f( 1.0, 1.0, 1.0 );
+	}
+	else
+	{
+		glDisable( GL_TEXTURE_2D );
+		glColor3f( 0.75, 0.8, 0.85 );
+	}
 	R_BE_ProcessCMDBuffer();
 	glPolygonMode( GL_FRONT_AND_BACK, GL_FILL );
 
