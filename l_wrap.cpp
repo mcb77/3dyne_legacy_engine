@@ -315,9 +315,7 @@ void GI_MapShapeIDSetFlatColor( unique_t id_shape, vec3d_t flat_color )
 void GI_RenderAddSprite( ri_sprite_t *ri )
 {
 	if ( gc_state->cl.ri_sprite_num >= G_CLIENT_MAX_RI_SPRITES )
-	{
-		__error( "reached G_CLIENT_MAX_RI_SPRITES\n" );
-	}
+		return;
 
 	gc_state->cl.ri_sprites[gc_state->cl.ri_sprite_num++] = ri;	
 }
@@ -331,9 +329,7 @@ void GI_RenderAddSprite( ri_sprite_t *ri )
 void GI_RenderAddPsys( ri_psys_t *ri )
 {
 	if ( gc_state->cl.ri_psys_num >= G_CLIENT_MAX_RI_PSYSS )
-	{
-		__error( "reached G_CLIENT_MAX_RI_PSYSS\n" );
-	}
+		return;
 
 	gc_state->cl.ri_psyss[gc_state->cl.ri_psys_num++] = ri;	
 }
@@ -347,9 +343,7 @@ void GI_RenderAddPsys( ri_psys_t *ri )
 void GI_RenderAddHalo( ri_halo_t *ri )
 {
 	if ( gc_state->cl.ri_halo_num >= G_CLIENT_MAX_RI_HALOS )
-	{
-		__error( "reached G_CLIENT_MAX_RI_HALOS\n" );
-	}
+		return;
 
 	gc_state->cl.ri_halos[gc_state->cl.ri_halo_num++] = ri;
 }
@@ -363,9 +357,7 @@ void GI_RenderAddHalo( ri_halo_t *ri )
 void GI_RenderAddLocalLight( ri_local_light_t *ri )
 {
 	if ( gc_state->cl.ri_local_light_num >= G_CLIENT_MAX_RI_LOCAL_LIGHTS )
-	{
-		__error( "reached G_CLIENT_MAX_RI_LOCAL_LIGHTS\n" );
-	}
+		return;
 
 	gc_state->cl.ri_local_lights[gc_state->cl.ri_local_light_num++] = ri;
 }
@@ -379,9 +371,7 @@ void GI_RenderAddLocalLight( ri_local_light_t *ri )
 void GI_RenderAddModel( ri_model_t *ri )
 {
 	if ( gc_state->cl.ri_model_num >= G_CLIENT_MAX_RI_MODELS )
-	{
-		__error( "reached G_CLIENT_MAX_RI_MODELS\n" );
-	}
+		return;
 
 	gc_state->cl.ri_models[gc_state->cl.ri_model_num++] = ri;	
 }

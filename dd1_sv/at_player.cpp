@@ -118,6 +118,9 @@ typedef struct at_player_s
 	msec_t		bot_next_decide;
 	msec_t		bot_next_jump;
 	msec_t		bot_stuck_check;
+	msec_t		bot_next_fire;
+	msec_t		bot_next_strafe;
+	int		bot_strafe_dir;
 	vec3d_t		bot_last_pos;
 
 } at_player_t;
@@ -667,6 +670,12 @@ static void PlayerRespawn( at_player_t *player )
 	player->ev_jump = false;
 	player->ev_use = false;
 
+	if ( !player->has_human_input )
+	{
+		player->bot_weapon = rand() % 3;
+		player->bot_next_fire = sv_time + 1200 + ( rand() % 800 );
+	}
+
 	player->health = 100;
 	player->is_dead = false;
 	player->is_ground = false;
@@ -916,6 +925,60 @@ static fp_t BotNormalizeAngle( fp_t a )
 	return a;
 }
 
+static bool_t BotHasLOS( vec3d_t from, vec3d_t to )
+{
+	vec3d_t		delta, dir, cur;
+	fp_t		dist, traveled = 0.0f;
+
+	Vec3dSub( delta, to, from );
+	dist = Vec3dLen( delta );
+	if ( dist < 8.0f )
+		return true;
+	Vec3dScale( dir, 1.0f / dist, delta );
+	Vec3dCopy( cur, from );
+
+	while ( traveled < dist )
+	{
+		fp_t step = ( dist - traveled < 256.0f ) ? ( dist - traveled ) : 256.0f;
+		fp_t u = L_TraceClipLineMove( cur, dir, step );
+		if ( u < 0.99f )
+			return false;
+		Vec3dMA( cur, step, dir, cur );
+		traveled += step;
+	}
+	return true;
+}
+
+static at_player_t * BotFindTarget( at_player_t *self, fp_t *out_dist )
+{
+	ati_t		*ati;
+	at_player_t	*best = NULL;
+	fp_t		best_dist = 1100.0f;
+
+	for ( ati = sv_run.head.next; ati != &sv_run.tail; ati = ati->next )
+	{
+		if ( !ati->ati_obj || strcmp( ati->ati_obj->type, "player" ) )
+			continue;
+
+		at_player_t *other = ADDR_OF_BASE( at_player_t, atif, ati );
+		if ( other == self || other->is_dead )
+			continue;
+
+		vec3d_t d;
+		Vec3dSub( d, other->origin, self->origin );
+		fp_t dist = Vec3dLen( d );
+		if ( dist < best_dist && BotHasLOS( self->origin, other->origin ) )
+		{
+			best_dist = dist;
+			best = other;
+		}
+	}
+
+	if ( out_dist )
+		*out_dist = best_dist;
+	return best;
+}
+
 static void BotThink( at_player_t *player )
 {
 	sh_var_t	*var_bot = g_api.SH_GetVar( "sv_bot_ai" );
@@ -938,7 +1001,112 @@ static void BotThink( at_player_t *player )
 		player->bot_next_decide = sv_time;
 		player->bot_next_jump = sv_time + 1500 + ( rand() % 2500 );
 		player->bot_stuck_check = sv_time + 400;
+		player->bot_next_fire = sv_time + 1000 + ( rand() % 1000 );
+		player->bot_next_strafe = sv_time + 600;
+		player->bot_strafe_dir = ( rand() & 1 ) ? 1 : -1;
 		Vec3dCopy( player->bot_last_pos, player->origin );
+	}
+
+	player->ev_weapon = player->bot_weapon;
+	player->ev_shoot = 0;
+	player->ev_use = 0;
+	player->ev_jump = 0;
+	player->ev_strafespeed = 0.0f;
+
+	// Combat AI (active unless `let sv_bot_fire 0`)
+	sh_var_t *var_fire = g_api.SH_GetVar( "sv_bot_fire" );
+	bool_t fire_enabled = ( !var_fire || var_fire->string[0] == '\0' || var_fire->ivalue != 0 );
+
+	if ( fire_enabled )
+	{
+		fp_t		target_dist = 0.0f;
+		at_player_t	*target = BotFindTarget( player, &target_dist );
+
+		if ( target )
+		{
+			vec3d_t d;
+			Vec3dSub( d, target->origin, player->origin );
+			// Aim slightly toward target chest
+			d[1] -= 10.0f;
+			fp_t horiz = sqrt( d[0]*d[0] + d[2]*d[2] );
+			fp_t aim_lon = atan2( d[0], d[2] ) * ( 180.0f / M_PI );
+			fp_t aim_lat = ( horiz > 1.0f ) ? ( -atan2( d[1], horiz ) * ( 180.0f / M_PI ) ) : 0.0f;
+
+			// Turn smoothly toward opponent
+			fp_t diff = BotNormalizeAngle( aim_lon - player->bot_lon );
+			fp_t max_turn = 340.0f * sv_delta_sec;
+			if ( diff > max_turn ) diff = max_turn;
+			if ( diff < -max_turn ) diff = -max_turn;
+			player->bot_lon = BotNormalizeAngle( player->bot_lon + diff );
+
+			if ( sv_time >= player->bot_next_strafe )
+			{
+				player->bot_strafe_dir = ( rand() & 1 ) ? 1 : -1;
+				player->bot_next_strafe = sv_time + 600 + ( rand() % 900 );
+			}
+
+			fp_t fwd_clear = BotProbeDirection( player, player->bot_lon, 84.0f );
+			player->ev_lon = player->bot_lon;
+			player->ev_lat = aim_lat;
+
+			if ( player->bot_weapon == 2 )
+			{
+				// GUCCI Chainsaw: relentless sprint toward victim & shred in melee range!
+				player->ev_speed = ( target_dist > 56.0f && fwd_clear > 0.25f ) ? 245.0f : 60.0f;
+				player->ev_strafespeed = ( target_dist < 140.0f ) ? ( player->bot_strafe_dir * 70.0f ) : 0.0f;
+				if ( target_dist < 120.0f && fabs( diff ) < 28.0f )
+				{
+					player->ev_shoot = 1;
+				}
+			}
+			else if ( player->bot_weapon == 1 )
+			{
+				// Shotgun: close to mid-short range, strafe, and blast
+				if ( target_dist > 340.0f && fwd_clear > 0.35f )
+					player->ev_speed = 215.0f;
+				else if ( target_dist < 120.0f )
+					player->ev_speed = -120.0f;
+				else
+					player->ev_speed = 40.0f;
+				player->ev_strafespeed = player->bot_strafe_dir * 150.0f;
+
+				if ( target_dist < 560.0f && fabs( diff ) < 16.0f && sv_time >= player->bot_next_fire )
+				{
+					// Slight human-like aim jitter
+					player->ev_lon = BotNormalizeAngle( player->bot_lon + ( ( rand() % 9 ) - 4 ) );
+					player->ev_lat += ( ( rand() % 7 ) - 3 );
+					player->ev_shoot = 1;
+					player->bot_next_fire = sv_time + 1150 + ( rand() % 550 );
+				}
+			}
+			else
+			{
+				// Rocket Launcher: keep safe standoff distance, strafe, lob dodgeable rockets
+				if ( target_dist < 220.0f )
+					player->ev_speed = -170.0f;
+				else if ( target_dist > 500.0f && fwd_clear > 0.35f )
+					player->ev_speed = 205.0f;
+				else
+					player->ev_speed = 0.0f;
+				player->ev_strafespeed = player->bot_strafe_dir * 165.0f;
+
+				if ( target_dist > 145.0f && target_dist < 950.0f && fabs( diff ) < 14.0f && sv_time >= player->bot_next_fire )
+				{
+					player->ev_lon = BotNormalizeAngle( player->bot_lon + ( ( rand() % 11 ) - 5 ) );
+					player->ev_lat += ( ( rand() % 7 ) - 3 );
+					player->ev_shoot = 1;
+					player->bot_next_fire = sv_time + 1350 + ( rand() % 650 );
+				}
+			}
+
+			if ( player->is_ground && sv_time >= player->bot_next_jump )
+			{
+				if ( ( rand() % 4 ) == 0 )
+					player->ev_jump = 1;
+				player->bot_next_jump = sv_time + 1800 + ( rand() % 2500 );
+			}
+			return;
+		}
 	}
 
 	bool_t need_steer = false;
@@ -994,10 +1162,6 @@ static void BotThink( at_player_t *player )
 	player->ev_lon = player->bot_lon;
 	player->ev_lat = 0.0f;
 	player->ev_speed = ( fwd_clear > 0.35f ) ? 210.0f : 90.0f;
-	player->ev_strafespeed = 0.0f;
-	player->ev_shoot = 0;
-	player->ev_use = 0;
-	player->ev_jump = 0;
 
 	if ( player->is_ground && sv_time >= player->bot_next_jump )
 	{

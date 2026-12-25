@@ -95,6 +95,7 @@ typedef struct cl_at_view_s
 	int		model_kind;
 	int		model_anim;
 	int		model_weapon;
+	bool_t		model_attacking;
 	int		pain_variant;
 	bool_t		was_pain;
 	bool_t		gibbed_this_death;
@@ -633,6 +634,7 @@ static void RunView( cl_ati_t *atif )
 						bool_t is_dead = ( view->u_move & playerMove_dead ) ? true : false;
 						bool_t is_pain = ( view->u_move & playerMove_pain ) ? true : false;
 						bool_t is_jump = ( view->u_move & playerMove_jump ) ? true : false;
+						bool_t is_attack = ( !is_dead && !is_pain && ( view->u_move & playerMove_attack ) ) ? true : false;
 						bool_t is_moving = ( !is_dead && ( dx*dx + dz*dz > 0.25f ) ) ? true : false;
 
 						if ( is_pain && !view->was_pain )
@@ -651,7 +653,7 @@ static void RunView( cl_ati_t *atif )
 						else if ( is_moving )
 							desired_anim = 2; // run
 
-						if ( desired_anim != view->model_anim )
+						if ( desired_anim != view->model_anim || is_attack != view->model_attacking )
 						{
 							CL_ModelSetMoveByName( view->ri_model.md, "base_frame" );
 							if ( view->model_kind == 1 )
@@ -668,6 +670,11 @@ static void RunView( cl_ati_t *atif )
 									CL_ModelSetMoveByName( view->ri_model.md, "run1" );
 								else
 									CL_ModelSetMoveByName( view->ri_model.md, "idle" );
+
+								if ( is_attack )
+								{
+									CL_ModelSetMoveByName( view->ri_model.md, "attack_arm" );
+								}
 							}
 							else if ( desired_anim == 2 || desired_anim == 3 )
 							{
@@ -675,6 +682,7 @@ static void RunView( cl_ati_t *atif )
 								CL_ModelSetMoveByName( view->ri_model.md, "run1_upper_part" );
 							}
 							view->model_anim = desired_anim;
+							view->model_attacking = is_attack;
 						}
 
 						Vec3dCopy( view->ri_model.ref_origin, view->origin );
