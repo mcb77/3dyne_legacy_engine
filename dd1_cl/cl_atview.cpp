@@ -41,6 +41,8 @@
 #include "shock.h"
 
 #include "events.h"
+#include "lib_hobj.h"
+#include "lib_model.h"
 
 #include "hud_player.h"
 
@@ -89,8 +91,10 @@ typedef struct cl_at_view_s
 	ri_view_t	ri_view;
 	ri_sprite_t	ri_sprite;
 	ri_model_t	ri_model;
+	md_submodel_t	*weapon_sm;
 	int		model_kind;
 	int		model_anim;
+	int		model_weapon;
 	int		pain_variant;
 	bool_t		was_pain;
 	bool_t		gibbed_this_death;
@@ -367,6 +371,36 @@ static void RunView( cl_ati_t *atif )
 						U_ListInsertAtHead( &cl_ati_wakeup_list, debris );
 					}
 				}
+
+				// Also send the bot's held weapon spinning through the air!
+				{
+					const char *w_sub = "submd.rlaunch1.main";
+					const char *w_tex = "gltex.rlaunch1.skin";
+					fp_t w_sc = 34.0f;
+					if ( view->u_move & playerMove_weapon_shotgun )
+					{
+						w_sub = "submd.shotgun1.main";
+						w_tex = "gltex.shotgun1.skin";
+						w_sc = 40.0f;
+					}
+					else if ( view->u_move & playerMove_weapon_chainsaw )
+					{
+						w_sub = "submd.chainsaw1.main";
+						w_tex = "gltex.chainsaw1.skin";
+						w_sc = 40.0f;
+					}
+					vec3d_t wpos, wvel;
+					Vec3dCopy( wpos, view->origin );
+					wpos[1] -= 10.0f;
+					wvel[0] = shock_dir[0] * 160.0f + (fp_t)( ( rand() % 200 ) - 100 );
+					wvel[1] = 220.0f + (fp_t)( rand() % 140 );
+					wvel[2] = shock_dir[2] * 160.0f + (fp_t)( ( rand() % 200 ) - 100 );
+					cl_ati_t *wd = CL_CreateModelDebris( wpos, wvel, w_sub, w_tex, w_sc );
+					if ( wd )
+					{
+						U_ListInsertAtHead( &cl_ati_wakeup_list, wd );
+					}
+				}
 			}
 			
 			for ( i = 0; i < 3; i++ )
@@ -499,6 +533,99 @@ static void RunView( cl_ati_t *atif )
 							CL_ModelSetMoveByName( view->ri_model.md, "base_frame" );
 							view->model_kind = desired_kind;
 							view->model_anim = 0;
+							view->weapon_sm = NULL;
+							view->model_weapon = -1;
+
+							// Attach a dynamic weapon submodel to right_wrist for testguyX!
+							if ( desired_kind == 1 )
+							{
+								u_list_iter_t cs_iter;
+								md_coordsys_t *cs;
+								U_ListIterInit( &cs_iter, &view->ri_model.md->coordsys_list );
+								for ( ; ( cs = (md_coordsys_t *)U_ListIterNext( &cs_iter ) ) ; )
+								{
+									hpair_t *np = FindHPair( cs->coordsys_obj, "name" );
+									if ( np && !strcmp( np->value, "right_wrist" ) )
+									{
+										md_submodel_t *wsm = NEWTYPE( md_submodel_t );
+										wsm->res_submd = g_api.GI_ResourceSearch( "submd.rlaunch1.main" );
+										wsm->res_gltex = g_api.GI_ResourceSearch( "gltex.rlaunch1.skin" );
+										if ( wsm->res_submd )
+										{
+											MD_CoordsysInsertSubmodel( cs, wsm );
+											view->weapon_sm = wsm;
+										}
+										else
+										{
+											FREE( wsm );
+										}
+										break;
+									}
+								}
+							}
+						}
+
+						// Sync held 3D weapon model on testguyX's right hand
+						if ( view->weapon_sm )
+						{
+							int desired_w = 0;
+							if ( view->u_move & playerMove_weapon_shotgun )
+								desired_w = 1;
+							else if ( view->u_move & playerMove_weapon_chainsaw )
+								desired_w = 2;
+
+							if ( desired_w != view->model_weapon )
+							{
+								g_resource_t *r_sub = NULL;
+								g_resource_t *r_tex = NULL;
+								if ( desired_w == 1 )
+								{
+									r_sub = g_api.GI_ResourceSearch( "submd.shotgun1.main" );
+									r_tex = g_api.GI_ResourceSearch( "gltex.shotgun1.skin" );
+								}
+								else if ( desired_w == 2 )
+								{
+									r_sub = g_api.GI_ResourceSearch( "submd.chainsaw1.main" );
+									r_tex = g_api.GI_ResourceSearch( "gltex.chainsaw1.skin" );
+								}
+								if ( !r_sub )
+								{
+									r_sub = g_api.GI_ResourceSearch( "submd.rlaunch1.main" );
+									r_tex = g_api.GI_ResourceSearch( "gltex.rlaunch1.skin" );
+									desired_w = 0;
+								}
+
+								view->weapon_sm->res_submd = r_sub;
+								view->weapon_sm->res_gltex = r_tex;
+								if ( desired_w == 0 )
+								{
+									// Rocket launcher: muzzle +X after yaw=90; lon=-90 aims +Z forward, lat=-25 levels during elbow bend
+									Vec3dInit( view->weapon_sm->scale, -38.0f, 38.0f, 38.0f );
+									Vec3dInit( view->weapon_sm->origin, -1.5f, -4.0f, 10.0f );
+									view->weapon_sm->yaw = 90.0f;
+									view->weapon_sm->lat = -25.0f;
+									view->weapon_sm->lon = -90.0f;
+								}
+								else if ( desired_w == 1 )
+								{
+									// Shotgun: held at hip/ready in right hand
+									Vec3dInit( view->weapon_sm->scale, 46.0f, 46.0f, 46.0f );
+									Vec3dInit( view->weapon_sm->origin, -1.0f, -3.5f, 11.0f );
+									view->weapon_sm->yaw = 0.0f;
+									view->weapon_sm->lat = -25.0f;
+									view->weapon_sm->lon = -90.0f;
+								}
+								else
+								{
+									// GUCCI Chainsaw: menacing forward carry in right hand
+									Vec3dInit( view->weapon_sm->scale, 46.0f, 46.0f, 46.0f );
+									Vec3dInit( view->weapon_sm->origin, -2.0f, -6.0f, 13.0f );
+									view->weapon_sm->yaw = 0.0f;
+									view->weapon_sm->lat = -25.0f;
+									view->weapon_sm->lon = -90.0f;
+								}
+								view->model_weapon = desired_w;
+							}
 						}
 
 						fp_t dx = view->ipo2[0] - view->ipo1[0];

@@ -174,6 +174,8 @@ typedef enum
 	playerMove_pain = 16,
 	playerMove_dead = 32,
 	playerMove_tribaldead = 64,
+	playerMove_weapon_shotgun = 128,
+	playerMove_weapon_chainsaw = 256,
 
 	playerMove_num
 } playerMove;

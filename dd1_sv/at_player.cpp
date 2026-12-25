@@ -112,6 +112,7 @@ typedef struct at_player_s
 	// bot AI (active for dummy players that never receive client input)
 	bool_t		has_human_input;
 	bool_t		bot_init;
+	int		bot_weapon;	// 0 = rlaunch, 1 = shotgun, 2 = chainsaw
 	fp_t		bot_lon;
 	fp_t		bot_target_lon;
 	msec_t		bot_next_decide;
@@ -931,6 +932,7 @@ static void BotThink( at_player_t *player )
 	if ( !player->bot_init )
 	{
 		player->bot_init = true;
+		player->bot_weapon = rand() % 3;
 		player->bot_lon = (fp_t)( rand() % 360 ) - 180.0f;
 		player->bot_target_lon = player->bot_lon;
 		player->bot_next_decide = sv_time;
@@ -1044,6 +1046,14 @@ static void PlayerCheckMove( at_player_t *player )
 	{
 		// pain move
 		player->move = (playerMove)(player->move | playerMove_pain);
+	}
+
+	{
+		int w = player->has_human_input ? player->ev_weapon : player->bot_weapon;
+		if ( w == 1 )
+			player->move = (playerMove)(player->move | playerMove_weapon_shotgun);
+		else if ( w == 2 )
+			player->move = (playerMove)(player->move | playerMove_weapon_chainsaw);
 	}
 }
 
