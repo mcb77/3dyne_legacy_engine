@@ -243,11 +243,38 @@ lightmap_db_cpp::lightmap_db_cpp( const char* lightmap_bin_name, const char* lig
     InitClassSearchIterator( &iter, lightsource_root, "*" );
     for ( ; ( lightsource = SearchGetNextClass( &iter ) ) ; )
     {
+        hpair_t *pair;
         lsrc = NEWTYPE( lightsource_t );
 
         lsrc->id_source = StringToUnique( lightsource->name );
-        EasyFindClsrefAsUnique( &lsrc->id_any_light, lightsource, "any_light" );
-        EasyFindVec3d( lsrc->color, lightsource, "color" );
+
+        // Canonical _light_source.hobj style: "ref" "any_light" "#<id>" and "vec3d" "color" "r g b".
+        // Backward compatibility: older compiled maps (e.g. sky1, test9) used "ref" "light" "#<id>"
+        // and omitted "color".
+        if ( FindHPair( lightsource, "any_light" ) )
+        {
+            EasyFindClsrefAsUnique( &lsrc->id_any_light, lightsource, "any_light" );
+        }
+        else if ( FindHPair( lightsource, "light" ) )
+        {
+            // LEGACY COMPAT: pre-"any_light" key name ("light")
+            EasyFindClsrefAsUnique( &lsrc->id_any_light, lightsource, "light" );
+        }
+        else
+        {
+            lsrc->id_any_light = UNIQUE_INVALIDE;
+        }
+
+        pair = FindHPair( lightsource, "color" );
+        if ( pair )
+        {
+            HPairCastToVec3d_safe( lsrc->color, pair );
+        }
+        else
+        {
+            // LEGACY COMPAT: older _light_source.hobj files omitted "color"; default to white
+            Vec3dInit( lsrc->color, 1.0, 1.0, 1.0 );
+        }
 
         U_ListInsertAtHead( &lightsource_list, lsrc );
     }
@@ -633,11 +660,38 @@ void lightmap_db_cpp::load ( const char* lightmap_bin_name, const char* lightmap
     InitClassSearchIterator( &iter, lightsource_root, "*" );
     for ( ; ( lightsource = SearchGetNextClass( &iter ) ) ; )
     {
+        hpair_t *pair;
         lsrc = NEWTYPE( lightsource_t );
 
         lsrc->id_source = StringToUnique( lightsource->name );
-        EasyFindClsrefAsUnique( &lsrc->id_any_light, lightsource, "any_light" );
-        EasyFindVec3d( lsrc->color, lightsource, "color" );
+
+        // Canonical _light_source.hobj style: "ref" "any_light" "#<id>" and "vec3d" "color" "r g b".
+        // Backward compatibility: older compiled maps (e.g. sky1, test9) used "ref" "light" "#<id>"
+        // and omitted "color".
+        if ( FindHPair( lightsource, "any_light" ) )
+        {
+            EasyFindClsrefAsUnique( &lsrc->id_any_light, lightsource, "any_light" );
+        }
+        else if ( FindHPair( lightsource, "light" ) )
+        {
+            // LEGACY COMPAT: pre-"any_light" key name ("light")
+            EasyFindClsrefAsUnique( &lsrc->id_any_light, lightsource, "light" );
+        }
+        else
+        {
+            lsrc->id_any_light = UNIQUE_INVALIDE;
+        }
+
+        pair = FindHPair( lightsource, "color" );
+        if ( pair )
+        {
+            HPairCastToVec3d_safe( lsrc->color, pair );
+        }
+        else
+        {
+            // LEGACY COMPAT: older _light_source.hobj files omitted "color"; default to white
+            Vec3dInit( lsrc->color, 1.0, 1.0, 1.0 );
+        }
 
         U_ListInsertAtHead( &lightsource_list, lsrc );
     }

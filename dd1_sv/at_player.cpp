@@ -594,6 +594,7 @@ static void PlayerGetStartPlace( at_player_t *player )
 {
 	hobj_search_iterator_t	iter;
 	hobj_t		*obj;
+	hpair_t		*pair;
 
 	int		num_place;
 	hobj_t		*places[16];
@@ -602,6 +603,7 @@ static void PlayerGetStartPlace( at_player_t *player )
 	
 	num_place = 0;
 
+	// Canonical ats.hobj spawn style: obj "pos_player" "#<id>" with "vec3d" "origin" and "vec3d" "dir".
 	for ( ; ( obj = SearchGetNextClass( &iter ) ) ; )
 	{
 		if ( !strcmp( obj->type, "pos_player" ) )
@@ -615,16 +617,85 @@ static void PlayerGetStartPlace( at_player_t *player )
 		}
 	}
 
+	// LEGACY COMPAT: older maps (e.g. e1m3, e1m4, sky1, test9) used
+	// obj "pos" "playerstart" with "origin" and "direction" instead of "pos_player"/"dir".
 	if ( num_place == 0 )
 	{
-		__error( "no 'pos_player' found in ats.hobj\n" );
+		InitClassSearchIterator( &iter, sv_at_root, "*" );
+		for ( ; ( obj = SearchGetNextClass( &iter ) ) ; )
+		{
+			if ( !strcmp( obj->type, "pos" ) && FindHPair( obj, "origin" ) )
+			{
+				if ( num_place >= 16 )
+				{
+					break;
+				}
+				places[num_place] = obj;
+				num_place++;
+			}
+		}
+	}
+
+	// LEGACY COMPAT: demo/spectator-only maps (e.g. title1) have no "pos_player";
+	// fall back to a non-sky "spectator" spawn so they can still be explored in single-player.
+	if ( num_place == 0 )
+	{
+		InitClassSearchIterator( &iter, sv_at_root, "*" );
+		for ( ; ( obj = SearchGetNextClass( &iter ) ) ; )
+		{
+			if ( !strcmp( obj->type, "spectator" ) && FindHPair( obj, "origin" ) )
+			{
+				hpair_t *style = FindHPair( obj, "style" );
+				if ( style && !strcmp( style->value, "sky" ) )
+				{
+					continue;
+				}
+				if ( num_place >= 16 )
+				{
+					break;
+				}
+				places[num_place] = obj;
+				num_place++;
+			}
+		}
+	}
+
+	if ( num_place == 0 )
+	{
+		__warning( "no 'pos_player' or 'pos' found in ats.hobj, using origin (0, 64, 0)\n" );
+		Vec3dInit( player->origin, 0, 64, 0 );
+		Vec3dInit( player->dir, 0, 0, 1 );
+		return;
 	}
 	
 	obj = places[rand()%num_place];
 	
 	__chkptr( obj );
 
-	EasyFindVec3d( player->dir, obj, "dir" );
+	// Canonical key is "dir"; fall back to legacy "direction" (used by old "pos" spawns).
+	pair = FindHPair( obj, "dir" );
+	if ( !pair )
+	{
+		// LEGACY COMPAT: pre-"dir" key name ("direction")
+		pair = FindHPair( obj, "direction" );
+	}
+	if ( pair )
+	{
+		HPairCastToVec3d_safe( player->dir, pair );
+		if ( Vec3dLen( player->dir ) > 0.001 )
+		{
+			Vec3dUnify( player->dir );
+		}
+		else
+		{
+			Vec3dInit( player->dir, 0, 0, 1 );
+		}
+	}
+	else
+	{
+		Vec3dInit( player->dir, 0, 0, 1 );
+	}
+
 	EasyFindVec3d( player->origin, obj, "origin" );
 
 	//
