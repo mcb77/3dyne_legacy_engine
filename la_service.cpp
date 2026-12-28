@@ -386,7 +386,7 @@ hudc_text_t* LA_HUD_CTextInit( int cols, int rows, void (*drawFunc)( const char 
 	hudc_text_t* context;
 	TFUNC_ENTER;
 
-	context = ( hudc_text_t* ) MM_Malloc( sizeof( hudc_text_t ) );
+	context = NEWTYPE( hudc_text_t );
 	__chkptr( context );
 	context->cols = cols;
 	context->rows = rows;
