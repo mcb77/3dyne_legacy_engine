@@ -141,10 +141,11 @@ void R_StartUp()
 	R_UpdateDrawableSize();
 	I_SDLStartUp();
 
-	r_glinfo = ( gl_info_t * ) MM_Malloc( sizeof( gl_info_t ) );
+	r_glinfo = NEWTYPE( gl_info_t );
 	r_glinfo->arb_multitexture = 1;
 	r_glinfo->texenv_units = 1;
 	r_glinfo->texenv_have_add = 1;
+	r_glinfo->flushinterval = 1024;
 
 	glClearColor( 0.0f, 0.0f, 0.0f, 1.0f );
 	glClear( GL_COLOR_BUFFER_BIT );
