@@ -74,6 +74,7 @@ typedef struct at_monster_s
 	msec_t		time_next_steer;
 	msec_t		time_next_los;
 	msec_t		time_last_hurt;
+	bool_t		cached_los;
 	fp_t		steer_lon;
 
 	int		move_flags;
@@ -725,7 +726,12 @@ static void RunMonster( ati_t *atif, atiRun run )
 				vec3d_t d;
 				Vec3dSub( d, tpos, mon->origin );
 				fp_t dist = Vec3dLen( d );
-				bool_t has_los = MonsterHasLOS( mon->origin, tpos );
+				if ( sv_time >= mon->time_next_los )
+				{
+					mon->cached_los = MonsterHasLOS( mon->origin, tpos );
+					mon->time_next_los = sv_time + 150;
+				}
+				bool_t has_los = mon->cached_los;
 
 				if ( has_los )
 				{

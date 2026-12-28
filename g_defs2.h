@@ -90,8 +90,8 @@ typedef enum
 	gServerState_num
 } gServerState;
 
-#define G_SERVER_INPUT_BUF_SIZE	( 1024 )
-#define G_SERVER_OUTPUT_BUF_SIZE ( 4096 )
+#define G_SERVER_INPUT_BUF_SIZE	( 1024*4 )
+#define G_SERVER_OUTPUT_BUF_SIZE ( 1024*32 )
 
 typedef struct g_server_s
 {
@@ -119,7 +119,7 @@ typedef struct g_server_s
 // client
 //
 
-#define G_CLIENT_INPUT_BUF_SIZE	( 1024*4 )
+#define G_CLIENT_INPUT_BUF_SIZE	( 1024*32 )
 #define G_CLIENT_OUTPUT_BUF_SIZE ( 1024*16 )
 
 #define G_CLIENT_MAX_RI_MODELS	( 2048 )

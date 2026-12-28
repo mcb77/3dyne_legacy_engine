@@ -238,39 +238,29 @@ static void RunItem( cl_ati_t *atif )
 				break;
 			case itemStyle_megahealth:
 				hr = 80; hg = 235; hb = 255;
-				lr = 0.20f; lg = 0.85f; lb = 1.0f;
-				lval = 95.0f + sinf( t * 5.0f + phase ) * 15.0f;
-				hscale = 0.26f;
+				hscale = 0.24f;
 				break;
 			case itemStyle_armor:
 				hr = 65; hg = 235; hb = 110;
-				lr = 0.20f; lg = 0.85f; lb = 0.30f;
-				lval = 80.0f;
-				hscale = 0.22f;
+				hscale = 0.20f;
 				break;
 			case itemStyle_quad:
 				hr = 70; hg = 155; hb = 255;
 				lr = 0.20f; lg = 0.45f; lb = 1.0f;
 				lval = 125.0f + sinf( t * 6.5f + phase ) * 25.0f;
-				hscale = 0.30f;
+				hscale = 0.28f;
 				break;
 			case itemStyle_key_red:
 				hr = 255; hg = 55; hb = 55;
-				lr = 1.0f; lg = 0.18f; lb = 0.15f;
-				lval = 85.0f;
-				hscale = 0.22f;
+				hscale = 0.20f;
 				break;
 			case itemStyle_key_blue:
 				hr = 60; hg = 145; hb = 255;
-				lr = 0.15f; lg = 0.45f; lb = 1.0f;
-				lval = 85.0f;
-				hscale = 0.22f;
+				hscale = 0.20f;
 				break;
 			case itemStyle_key_yellow:
 				hr = 255; hg = 220; hb = 55;
-				lr = 1.0f; lg = 0.85f; lb = 0.15f;
-				lval = 85.0f;
-				hscale = 0.22f;
+				hscale = 0.20f;
 				break;
 			default:
 				hr = 255; hg = 195; hb = 110;

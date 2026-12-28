@@ -358,22 +358,14 @@ static void RunMonster( cl_ati_t *atif )
 		Matrix3SetupRotate( mon->ri_model.ref_axis, roll, pitch, mon->lon * D2R );
 		g_api.Render_Model( &mon->ri_model );
 
-		// Fiery hell-glow & bright orange attack telegraph while alive!
-		if ( !is_dead )
+		// Fiery attack telegraph dynamic light & halo while winding up/attacking!
+		if ( !is_dead && ( is_windup || is_attack ) )
 		{
 			vec3d_t lmin = { -140.0f, -120.0f, -140.0f };
 			vec3d_t lmax = {  140.0f,  120.0f,  140.0f };
 			Vec3dCopy( mon->ri_llight.origin, pos );
-			if ( is_windup || is_attack )
-			{
-				Vec3dInit( mon->ri_llight.color, 1.0f, 0.72f, 0.15f );
-				mon->ri_llight.value = 165.0f;
-			}
-			else
-			{
-				Vec3dInit( mon->ri_llight.color, 1.0f, 0.35f, 0.08f );
-				mon->ri_llight.value = 90.0f + sinf( t * 5.0f + phase ) * 15.0f;
-			}
+			Vec3dInit( mon->ri_llight.color, 1.0f, 0.72f, 0.15f );
+			mon->ri_llight.value = 165.0f;
 			Vec3dAdd( mon->ri_llight.min, pos, lmin );
 			Vec3dAdd( mon->ri_llight.max, pos, lmax );
 			g_api.Render_LocalLight( &mon->ri_llight );
@@ -389,8 +381,8 @@ static void RunMonster( cl_ati_t *atif )
 					mon->ri_halo.rgba[1] = 175;
 					mon->ri_halo.rgba[2] = 45;
 					mon->ri_halo.rgba[3] = 230;
-					mon->ri_halo.width = 0.34f;
-					mon->ri_halo.height = 0.34f * 1.33f;
+					mon->ri_halo.width = 0.30f;
+					mon->ri_halo.height = 0.30f * 1.33f;
 					mon->ri_halo.rotate = t * 90.0f;
 					g_api.Render_Halo( &mon->ri_halo );
 				}

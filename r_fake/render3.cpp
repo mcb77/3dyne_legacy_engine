@@ -1106,108 +1106,64 @@ void R_RenderHalos( void )
 {
 	int		i;
 	ri_halo_t	*halo;
-
 	g_resource_t	*halo_res;
+	res_gltex_cache_t *cache;
+	int		texobj;
+
+	if ( ri_halo_num <= 0 )
+		return;
 
 	halo_res = G_ResourceSearch( g_rs, "gltex.fx.halo1" );
-	
+	if ( !halo_res || !halo_res->res_cache )
+		return;
+
+	cache = ( res_gltex_cache_t * ) halo_res->res_cache;
+	texobj = cache->texobj;
+
+	// Use hardware depth testing (GL_GEQUAL, depth write off) instead of per-halo
+	// synchronous glReadPixels(GL_DEPTH_COMPONENT) stalls — 100x faster and works
+	// at any viewport resolution.
+	glEnable( GL_DEPTH_TEST );
+	glDepthFunc( GL_GEQUAL );
+	glDepthMask( GL_FALSE );
 	glPolygonMode( GL_FRONT_AND_BACK, GL_FILL );
 	glEnable( GL_TEXTURE_2D );
-	glEnable( GL_BLEND );                                          
-	glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );	
-
-	//
-	// check visibility of all halos
-	//
-	glReadBuffer( GL_BACK );
+	glEnable( GL_BLEND );
+	glBlendFunc( GL_SRC_ALPHA, GL_ONE );
+	glBindTexture( GL_TEXTURE_2D, texobj );
 
 	for ( i = 0; i < ri_halo_num; i++ )
 	{
 		vec3d_t		tmp;
 		vec4d_t		v;
-
-		fp_t		xx, yy;
-		int		x, y;
-		
-		fp_t		z1, z2;
+		fp_t		inv_w, xx, yy;
 
 		halo = ri_halo_infos[i];
-		
-		Vec3dScale( tmp, 1.0/16.0, halo->origin );
-		CalcVertex( v, tmp );	
 
-		if ( v[3] <= 0.0 )
+		Vec3dScale( tmp, 1.0f / 16.0f, halo->origin );
+		CalcVertex( v, tmp );
+
+		if ( v[3] <= 0.1f )
 		{
 			halo->was_visible = false;
 			continue;
 		}
 
-		v[3] = 1.0/v[3];
-		
-		// fixme: screen size
-		xx = v[0]*v[3];
-		yy = v[1]*v[3];
-		x = ( xx*320.0+320.0 );
-		y = ( yy*240.0+240.0 );
-
-		if ( x<0 || x>=640 || y<0 || y>=480 )
+		inv_w = 1.0f / v[3];
+		xx = v[0] * inv_w;
+		yy = v[1] * inv_w;
+		if ( xx < -1.35f || xx > 1.35f || yy < -1.35f || yy > 1.35f )
 		{
 			halo->was_visible = false;
 			continue;
 		}
-		
-		// read current z1 at halo origin
-		glReadPixels( x, y, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, &z1 );
 
-		// draw halo origin
-		glBegin( GL_POINTS );
-		glVertex3f( xx, yy, v[3] );
-		glEnd();
-
-		// read current z2 at halo origin
-		glReadPixels( x, y, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, &z2 );	
-
-//		printf( "z1 %f, z2 %f\n", z1, z2 );
-
-		if ( z1 != z2 )
-		{
-//			printf( "halo active\n" );
-			halo->was_visible = true;
-		}
-		else
-		{
-//			printf( "no halo\n" );
-			halo->was_visible = false;
-		}
+		halo->was_visible = true;
+		glColor4ubv( halo->rgba );
+		R_DrawHaloSprite( halo_res, halo->origin, halo->width, halo->height );
 	}
 
-//	glDepthMask(GL_TRUE);
-	glDisable(GL_DEPTH_TEST);
-//	glDepthFunc( GL_GEQUAL );
-
-	glPolygonMode( GL_FRONT_AND_BACK, GL_FILL );
-
-	glEnable( GL_TEXTURE_2D );
-	glEnable ( GL_BLEND );                                          
-	glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );	
-
-	for ( i = 0; i < ri_halo_num; i++ )
-	{
-		halo = ri_halo_infos[i];
-
-		if ( halo->was_visible )
-		{
-			res_gltex_cache_t	*cache;
-			int		texobj;
-			
-			cache = ( res_gltex_cache_t * ) halo_res->res_cache;
-			texobj = cache->texobj;			
-			glBindTexture( GL_TEXTURE_2D, texobj );
-			
-			glColor4ubv( halo->rgba );
-			R_DrawHaloSprite( halo_res, halo->origin, halo->width, halo->height );	
-		}
-	}
+	glDepthMask( GL_TRUE );
 }
 
 /*
