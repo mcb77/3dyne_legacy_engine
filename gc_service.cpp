@@ -100,6 +100,7 @@ unsigned int	ms_rfbegin = 0;
 unsigned int	ms_wfbegin = 0;
 int	ms_rfdelta = 0;	// time passed since last render frame
 static unsigned int	ms_wfaccum = 0;	// 1/1000 world frames accumulated; one tick = 1000 units (1000/TICK_HZ ms)
+static unsigned int	ms_wf_sub = 0;	// fractional ms remainder for exact 1000/TICK_HZ simulation clock
 static unsigned int	ms_lastloop = 0;	// timestamp of the previous loop iteration
 
 int	gc_ismenu = 0;
@@ -1304,6 +1305,7 @@ void GC_MainLoop()
 	ms_rfbegin = SYS_GetMsec();
 	ms_rfdelta = 0;
 	ms_wfaccum = 0;
+	ms_wf_sub = 0;
 	ms_lastloop = ms_wfbegin;
 
 	gc_tps = 0;
@@ -1452,7 +1454,11 @@ void GC_MainLoop()
 			if( !(gc_localworldframe % TICK_HZ) )
 				SHV_ScrollSOut();
 			
-			ms_wfbegin = SYS_GetMsec();
+			// Advance simulation clock monotonically by exact 1000/TICK_HZ ms per tick
+			// so multi-tick catch-up passes strictly increasing timestamps to SV_RunFrame.
+			ms_wf_sub += 1000;
+			ms_wfbegin += ms_wf_sub / TICK_HZ;
+			ms_wf_sub %= TICK_HZ;
 
 			if ( g_st )
 			{				

@@ -164,7 +164,7 @@ const char * CL_RunFrame( const char *in )
 		cl_time_begin_frame = cl_time_end_frame;
 		cl_time_end_frame = atoi( tkn );
 
-		if ( cl_time_end_frame <= cl_time_begin_frame )
+		if ( cl_time_end_frame < cl_time_begin_frame )
 		{
 			__warning( "time end < time begin\n" );
 			TFUNC_LEAVE;
