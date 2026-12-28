@@ -51,10 +51,16 @@ typedef struct at_item_s
 
 	// private data
 	itemStyle	style;
+	const char	*style_key;
 	vec3d_t		origin;
 
 	vec3d_t		rel_min;
 	vec3d_t		rel_max;
+
+	bool_t		active;
+	bool_t		state_dirty;
+	fp_t		respawn_sec;
+	msec_t		time_respawn;
 
 } at_item_t;
 
@@ -66,11 +72,28 @@ typedef struct at_item_s
 */
 static const char * ComItem( ati_t *atif, const char *in )
 {
-// 	at_item_t	*item;
+	at_item_t	*item;
 
-// 	item = ADDR_OF_BASE( at_item_t, atif, atif );
-	
-//	__named_message( "id '#%u', got '%s'\n", atif->id, in );
+	item = ADDR_OF_BASE( at_item_t, atif, atif );
+
+	if ( !strcmp( in, "query" ) )
+	{
+		return item->active ? item->style_key : "inactive";
+	}
+	else if ( !strcmp( in, "take" ) )
+	{
+		if ( !item->active )
+			return "inactive";
+
+		item->active = false;
+		item->state_dirty = true;
+		if ( item->respawn_sec > 0.0f )
+		{
+			item->time_respawn = sv_time + (msec_t)( item->respawn_sec * 1000.0f );
+		}
+		return "taken";
+	}
+
 	return "ok";
 }
 
@@ -85,38 +108,57 @@ static void InitItemFromClass( at_item_t *item, hobj_t *item_obj )
 	hpair_t		*pair;
 	int		i;
 
-	static struct { const char *key; itemStyle style; } resolves[] = {
-		{ "rocket", itemStyle_rocket },
-		{ "rlaunch", itemStyle_rlaunch },
-		{ NULL, itemStyle_none }
+	static const struct { const char *key; itemStyle style; fp_t default_respawn; } resolves[] = {
+		{ "rocket",     itemStyle_rocket,     20.0f },
+		{ "rlaunch",    itemStyle_rlaunch,    20.0f },
+		{ "shotgun",    itemStyle_shotgun,    20.0f },
+		{ "chainsaw",   itemStyle_chainsaw,   20.0f },
+		{ "shells",     itemStyle_shells,     20.0f },
+		{ "health",     itemStyle_health,     20.0f },
+		{ "megahealth", itemStyle_megahealth, 45.0f },
+		{ "armor",      itemStyle_armor,      30.0f },
+		{ "quad",       itemStyle_quad,       45.0f },
+		{ "key_red",    itemStyle_key_red,     0.0f },
+		{ "key_blue",   itemStyle_key_blue,    0.0f },
+		{ "key_yellow", itemStyle_key_yellow,  0.0f },
+		{ NULL, itemStyle_none, 0.0f }
 	};
 
-//	__named_message( "\n" );
-	
 	EasyFindVec3d( item->origin, item_obj, "origin" );
-	
+
 	pair = FindHPair( item_obj, "style" );
 	if ( !pair )
 		__error( "missing key 'style' in item_obj '%s'\n", item_obj->name );
-	
+
 	for ( i = 0; resolves[i].key ; i++ )
 		if ( !strcmp( resolves[i].key, pair->value ) ) break;
-	
+
 	if ( !resolves[i].key )
 	{
-		__error( "unknown item style '%s'\n", pair->value );
+		__warning( "unknown item style '%s' in '%s', defaulting to 'health'\n", pair->value, item_obj->name );
+		item->style = itemStyle_health;
+		item->style_key = "health";
+		item->respawn_sec = 20.0f;
 	}
 	else
 	{
 		item->style = resolves[i].style;
+		item->style_key = resolves[i].key;
+		item->respawn_sec = resolves[i].default_respawn;
 	}
 
-	//
-	// fixme: is this the right place for setup the bound box
-	//
-	Vec3dInit( item->rel_min, -32.0, -32.0, -32.0 );
-	Vec3dInit( item->rel_max, 32.0, 32.0, 32.0 );
+	pair = FindHPair( item_obj, "respawn" );
+	if ( pair )
+	{
+		HPairCastToFloat_safe( &item->respawn_sec, pair );
+	}
 
+	item->active = true;
+	item->state_dirty = true;
+	item->time_respawn = 0;
+
+	Vec3dInit( item->rel_min, -28.0, -32.0, -28.0 );
+	Vec3dInit( item->rel_max, 28.0, 32.0, 28.0 );
 }
 
 static void RunItem( ati_t *atif, atiRun run )
@@ -124,55 +166,83 @@ static void RunItem( ati_t *atif, atiRun run )
 	at_item_t	*item;
 
 	item = ADDR_OF_BASE( at_item_t, atif, atif );
-	
+
 	if ( run == atiRun_think1 )
 	{
-		if ( atif->frame_count == 0)
+		if ( atif->frame_count == 0 )
 		{
 			// first call, init at_item
 			InitItemFromClass( item, atif->ati_obj );
-			
+
 			// make id public
 			L_AtiRegisterId( atif );
 		}
 
-		//
-		// add item object to collide map
-		//
-		L_CollideMapAddAtiWithRelBoundBox( atif, item->origin, item->rel_min, item->rel_max );
+		// check respawn timer
+		if ( !item->active && item->respawn_sec > 0.0f && sv_time >= item->time_respawn )
+		{
+			item->active = true;
+			item->state_dirty = true;
+
+			byte_iter_t frm;
+			PackFrame_Begin( bi_out, &frm );
+			ByteIter_Packi( &frm, UNIQUE_INVALIDE );
+			ByteIter_Packi( &frm, eventType_client_gfx_create );
+			ByteIter_Packi( &frm, gfxStyle_item_respawn );
+			ByteIter_Pack3fv( &frm, item->origin );
+			PackFrame_End( bi_out, &frm );
+		}
+
+		// add active item object to collide map
+		if ( item->active )
+		{
+			L_CollideMapAddAtiWithRelBoundBox( atif, item->origin, item->rel_min, item->rel_max );
+		}
 	}
 	else if ( run == atiRun_think2 )
 	{
-		if ( !( atif->frame_count&31) )
+		bool_t full_sync = ( atif->frame_count == 0 ) || ( ( ( atif->frame_count + atif->id ) & 31 ) == 0 );
+
+		if ( full_sync )
 		{
 			byte_iter_t	frm;
-			
-			// emit client typeinfo event			
+
+			// emit client typeinfo event
 			PackFrame_Begin( bi_out, &frm );
 			ByteIter_Packi( &frm, atif->id );
 			ByteIter_Packi( &frm, eventType_client_typeinfo_item );
 			PackFrame_End( bi_out, &frm );
-			
+
 			// emit client item style update event
 			PackFrame_Begin( bi_out, &frm );
 			ByteIter_Packi( &frm, atif->id );
 			ByteIter_Packi( &frm, eventType_client_obj_update_style );
 			ByteIter_Packi( &frm, item->style );
 			PackFrame_End( bi_out, &frm );
-		}
-				
-		{
-			byte_iter_t	frm;
-			
+
 			// emit client item pos update event
 			PackFrame_Begin( bi_out, &frm );
 			ByteIter_Packi( &frm, atif->id );
 			ByteIter_Packi( &frm, eventType_client_obj_update_pos );
 			ByteIter_Pack3fv( &frm, item->origin );
 			PackFrame_End( bi_out, &frm );
-			
+
+			item->state_dirty = true;
 		}
-		
+
+		if ( item->state_dirty )
+		{
+			byte_iter_t	frm;
+
+			PackFrame_Begin( bi_out, &frm );
+			ByteIter_Packi( &frm, atif->id );
+			ByteIter_Packi( &frm, eventType_client_obj_update_state );
+			ByteIter_Packi( &frm, item->active ? 1 : 0 );
+			PackFrame_End( bi_out, &frm );
+
+			item->state_dirty = false;
+		}
+
 		atif->frame_count++;
 	}
 }

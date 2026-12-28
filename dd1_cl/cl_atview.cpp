@@ -91,6 +91,7 @@ typedef struct cl_at_view_s
 	ri_view_t	ri_view;
 	ri_sprite_t	ri_sprite;
 	ri_model_t	ri_model;
+	ri_local_light_t ri_quad_light;
 	md_submodel_t	*weapon_sm;
 	int		model_kind;
 	int		model_anim;
@@ -163,6 +164,7 @@ static void UnpackEventView( cl_ati_t *atif, unique_t id, eventType type, byte_i
 	else if ( type == eventType_client_obj_update_hud )
 	{
 		int	tmp;
+		int	p_style, p_seq;
 
 		tmp = ByteIter_Unpacki( bi );
 		if ( tmp != view->hud.health )
@@ -178,6 +180,22 @@ static void UnpackEventView( cl_ati_t *atif, unique_t id, eventType type, byte_i
 			view->hud.time_numfrag = cl_time;
 		}
 
+		view->hud.armor = ByteIter_Unpacki( bi );
+		view->hud.quad_sec = ByteIter_Unpacki( bi );
+		view->hud.keys = ByteIter_Unpacki( bi );
+		view->hud.ammo_rockets = ByteIter_Unpacki( bi );
+		view->hud.ammo_shells = ByteIter_Unpacki( bi );
+		p_style = ByteIter_Unpacki( bi );
+		p_seq = ByteIter_Unpacki( bi );
+		if ( p_seq != view->hud.pickup_seq )
+		{
+			view->hud.pickup_seq = p_seq;
+			view->hud.last_pickup_style = p_style;
+			if ( p_style != itemStyle_none )
+			{
+				view->hud.time_pickup = cl_time;
+			}
+		}
 	}
 
 	else
@@ -713,6 +731,19 @@ static void RunView( cl_ati_t *atif )
 			}
 			
 			view->hud.di_face.gltex = view->ri_sprite.gltex_res;
+
+			// Quad Damage pulsing blue glow on any player carrying Quad!
+			if ( view->u_move & playerMove_quad )
+			{
+				vec3d_t q_min = { -160.0f, -128.0f, -160.0f };
+				vec3d_t q_max = {  160.0f,  128.0f,  160.0f };
+				Vec3dCopy( view->ri_quad_light.origin, view->origin );
+				Vec3dInit( view->ri_quad_light.color, 0.25f, 0.50f, 1.0f );
+				view->ri_quad_light.value = 150.0f;
+				Vec3dAdd( view->ri_quad_light.min, view->origin, q_min );
+				Vec3dAdd( view->ri_quad_light.max, view->origin, q_max );
+				g_api.Render_LocalLight( &view->ri_quad_light );
+			}
 		}
 
 

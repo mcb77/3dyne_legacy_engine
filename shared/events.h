@@ -104,7 +104,7 @@ typedef enum
 	eventType_client_obj_update_angles,	// {fp_t lon,lat,yaw}
 	eventType_client_obj_update_move,	// {enum}
 	eventType_client_obj_update_nickname,	// {char[32]}, player view only
-	eventType_client_obj_update_hud,	// {int health, int numfrag}, player view only
+	eventType_client_obj_update_hud,	// {int health, numfrag, armor, quad_sec, keys, ammo_rockets, ammo_shells, pickup_style, pickup_seq}, player view only
 
 	eventType_client_obj_update_last,
 
@@ -140,9 +140,27 @@ typedef enum
 
 	itemStyle_rocket,
 	itemStyle_rlaunch,
+	itemStyle_shotgun,
+	itemStyle_chainsaw,
+	itemStyle_shells,
+	itemStyle_health,
+	itemStyle_megahealth,
+	itemStyle_armor,
+	itemStyle_quad,
+	itemStyle_key_red,
+	itemStyle_key_blue,
+	itemStyle_key_yellow,
 
 	itemStyle_num
 } itemStyle;
+
+typedef enum
+{
+	playerKey_none   = 0,
+	playerKey_red    = 1,
+	playerKey_blue   = 2,
+	playerKey_yellow = 4
+} playerKey;
 
 typedef enum
 {
@@ -176,6 +194,7 @@ typedef enum
 	playerMove_tribaldead = 64,
 	playerMove_weapon_shotgun = 128,
 	playerMove_weapon_chainsaw = 256,
+	playerMove_quad = 512,
 
 	playerMove_num
 } playerMove;
@@ -189,6 +208,12 @@ typedef enum
 	gfxStyle_shotgun_hit,
 	gfxStyle_shotgun_blood,
 	gfxStyle_chainsaw_hit,
+	gfxStyle_pickup_health,
+	gfxStyle_pickup_armor,
+	gfxStyle_pickup_powerup,
+	gfxStyle_pickup_weapon,
+	gfxStyle_pickup_key,
+	gfxStyle_item_respawn,
 
 	gfxStyle_num
 } gfxStyle;

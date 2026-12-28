@@ -49,6 +49,15 @@ typedef struct hud_player_s
 	msec_t	time_numfrag;
 	int	numfrag;
 
+	int	armor;
+	int	quad_sec;
+	int	keys;
+	int	ammo_rockets;
+	int	ammo_shells;
+	int	last_pickup_style;
+	int	pickup_seq;
+	msec_t	time_pickup;
+
 	bool_t	night_vision_goggle;
 	
 	// draw info
@@ -57,11 +66,17 @@ typedef struct hud_player_s
 	di_rect_t	di_health[4];
 	di_rect_t	di_face;
 	di_rect_t	di_back;
+	di_rect_t	di_key_badge[3];
 	
 	di_rect_t	di_crosshair;
 
 	di_text_t	di_frag;
 	di_text_t	di_nickname;
+	di_text_t	di_armor;
+	di_text_t	di_ammo;
+	di_text_t	di_quad;
+	di_text_t	di_keys;
+	di_text_t	di_pickup;
 	g_resource_t	*num[11];
 
 } hud_player_t;

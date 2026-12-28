@@ -39,6 +39,7 @@
 
 #include "s_mem.h"
 #include "shock.h"
+#include "events.h"
 
 #include "hud_player.h"
 
@@ -114,13 +115,43 @@ void HUD_PlayerInit( hud_player_t *hud )
 	SetDiRect( &hud->di_health[1], "gltex.hud.1", 320, 0, HUD_NUM_X, HUD_NUM_Y );
 	SetDiRect( &hud->di_health[2], "gltex.hud.2", 352, 0, HUD_NUM_X, HUD_NUM_Y );
 	SetDiRect( &hud->di_crosshair, "gltex.hud.crosshair01", 304, 224, HUD_NUM_X, HUD_NUM_Y );
-	
 
-// test text
+	// Keycard HUD badges (bottom-left above ammo; colored Red, Blue, Yellow)
+	SetDiRect( &hud->di_key_badge[0], "gltex.hud.back", 8, 58, 22, 16 );
+	hud->di_key_badge[0].flat_color[0] = 255;
+	hud->di_key_badge[0].flat_color[1] = 45;
+	hud->di_key_badge[0].flat_color[2] = 45;
+	hud->di_key_badge[0].flat_color[3] = 255;
+
+	SetDiRect( &hud->di_key_badge[1], "gltex.hud.back", 34, 58, 22, 16 );
+	hud->di_key_badge[1].flat_color[0] = 55;
+	hud->di_key_badge[1].flat_color[1] = 145;
+	hud->di_key_badge[1].flat_color[2] = 255;
+	hud->di_key_badge[1].flat_color[3] = 255;
+
+	SetDiRect( &hud->di_key_badge[2], "gltex.hud.back", 60, 58, 22, 16 );
+	hud->di_key_badge[2].flat_color[0] = 255;
+	hud->di_key_badge[2].flat_color[1] = 220;
+	hud->di_key_badge[2].flat_color[2] = 45;
+	hud->di_key_badge[2].flat_color[3] = 255;
+
+// test text (LA_DrawString uses bottom-up Y: 0=bottom, 480=top)
 	SetDiText( &hud->di_frag, "frags: 0", 0, 0 );
-			
+	SetDiText( &hud->di_armor, "armor: 0", 0, 18 );
+	SetDiText( &hud->di_ammo, "rkt: 20  shl: 24", 0, 36 );
+	SetDiText( &hud->di_quad, "", 190, 444 );
+	SetDiText( &hud->di_keys, "", 90, 58 );
+	SetDiText( &hud->di_pickup, "", 210, 418 );
 
-	hud->health = 600;
+	hud->health = 100;
+	hud->armor = 0;
+	hud->quad_sec = 0;
+	hud->keys = 0;
+	hud->ammo_rockets = 20;
+	hud->ammo_shells = 24;
+	hud->last_pickup_style = itemStyle_none;
+	hud->pickup_seq = 0;
+	hud->time_pickup = 0;
 	
 	cl_showfrags = g_api.SH_GetVar( "cl_showfrags" );
 
@@ -163,26 +194,92 @@ static void HUD_DrawNumHealth( hud_player_t *hud, int value )
 	g_api.Draw_Rect( &hud->di_face );
 }
 
+static const char * HUD_PickupMessage( int style )
+{
+	switch ( style )
+	{
+	case itemStyle_health:     return "+25 HEALTH";
+	case itemStyle_megahealth: return "MEGAHEALTH +100!";
+	case itemStyle_armor:      return "+100 COMBAT ARMOR";
+	case itemStyle_quad:       return "QUAD DAMAGE!";
+	case itemStyle_rocket:     return "+8 ROCKETS";
+	case itemStyle_rlaunch:    return "ROCKET LAUNCHER +10";
+	case itemStyle_shells:     return "+12 SHELLS";
+	case itemStyle_shotgun:    return "SHOTGUN +16";
+	case itemStyle_chainsaw:   return "GUCCI CHAINSAW!";
+	case itemStyle_key_red:    return "RED KEYCARD";
+	case itemStyle_key_blue:   return "BLUE KEYCARD";
+	case itemStyle_key_yellow: return "YELLOW KEYCARD";
+	default:                   return NULL;
+	}
+}
+
 void HUD_PlayerDraw( hud_player_t *hud )
 {
-	// draw test rect
-	
-//	g_api.Draw_Rect( &hud->di_rect );
 	g_api.Draw_Rect( &hud->di_back );
 	HUD_DrawNumHealth( hud, hud->health );
 	g_api.Draw_Rect( &hud->di_crosshair );
 
 	sprintf( hud->di_frag.string, "frags: %d", hud->numfrag );
-
 	g_api.Draw_Text( &hud->di_frag );
-	g_api.Draw_Text( &hud->di_nickname );
 
+	sprintf( hud->di_armor.string, "armor: %d", hud->armor );
+	g_api.Draw_Text( &hud->di_armor );
+
+	sprintf( hud->di_ammo.string, "rkt: %d  shl: %d", hud->ammo_rockets, hud->ammo_shells );
+	g_api.Draw_Text( &hud->di_ammo );
 
 	{
 		char name[128];
 		sprintf( name, "I am: %s", hud->nickname );
 
 		SetDiText( &hud->di_nickname, name, 384, 0 );
+		g_api.Draw_Text( &hud->di_nickname );
+	}
+
+	// Quad Damage active countdown banner
+	if ( hud->quad_sec > 0 )
+	{
+		sprintf( hud->di_quad.string, "*** QUAD DAMAGE: %ds ***", hud->quad_sec );
+		g_api.Draw_Text( &hud->di_quad );
+	}
+
+	// Keycard badges + label (bottom-left)
+	if ( hud->keys )
+	{
+		char kbuf[64];
+		strcpy( kbuf, "KEYS:" );
+		if ( hud->keys & playerKey_red )
+		{
+			g_api.Draw_Rect( &hud->di_key_badge[0] );
+			strcat( kbuf, " [RED]" );
+		}
+		if ( hud->keys & playerKey_blue )
+		{
+			g_api.Draw_Rect( &hud->di_key_badge[1] );
+			strcat( kbuf, " [BLU]" );
+		}
+		if ( hud->keys & playerKey_yellow )
+		{
+			g_api.Draw_Rect( &hud->di_key_badge[2] );
+			strcat( kbuf, " [YEL]" );
+		}
+		SetDiText( &hud->di_keys, kbuf, 90, 58 );
+		g_api.Draw_Text( &hud->di_keys );
+	}
+
+	// Temporary pickup toast banner (2.5 seconds, upper-center)
+	if ( hud->last_pickup_style != itemStyle_none &&
+	     hud->time_pickup > 0 &&
+	     cl_time >= hud->time_pickup &&
+	     cl_time - hud->time_pickup < 2500 )
+	{
+		const char *msg = HUD_PickupMessage( hud->last_pickup_style );
+		if ( msg )
+		{
+			SetDiText( &hud->di_pickup, msg, 210, 418 );
+			g_api.Draw_Text( &hud->di_pickup );
+		}
 	}
 }
 

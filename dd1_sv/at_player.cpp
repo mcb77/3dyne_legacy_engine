@@ -105,9 +105,17 @@ typedef struct at_player_s
 	// set by PlayerCheckMove
 	playerMove	move;
 
-	// player health
+	// player health, armor, powerups, ammo, keys
 	int		health;
 	int		numfrag;
+	int		armor;
+	int		keys;
+	int		ammo_rockets;
+	int		ammo_shells;
+	msec_t		quad_until;
+	msec_t		time_overheal_decay;
+	int		last_pickup_style;
+	int		pickup_seq;
 
 	// bot AI (active for dummy players that never receive client input)
 	bool_t		has_human_input;
@@ -748,6 +756,13 @@ static void PlayerRespawn( at_player_t *player )
 	}
 
 	player->health = 100;
+	player->armor = 0;
+	player->keys = 0;
+	player->ammo_rockets = 20;
+	player->ammo_shells = 24;
+	player->quad_until = 0;
+	player->time_overheal_decay = sv_time;
+	player->last_pickup_style = itemStyle_none;
 	player->is_dead = false;
 	player->is_ground = false;
 	player->is_walking = false;
@@ -893,14 +908,26 @@ static void PlayerEmitHudEvent( ati_t *atif )
 {
 	byte_iter_t	frm;
 	at_player_t	*player;
+	int		quad_sec;
 
 	player = ADDR_OF_BASE( at_player_t, atif, atif );
+
+	quad_sec = ( sv_time < player->quad_until )
+		? (int)( ( player->quad_until - sv_time + 999 ) / 1000 )
+		: 0;
 
 	PackFrame_Begin( bi_out, &frm );
 	ByteIter_Packi( &frm, atif->id );
 	ByteIter_Packi( &frm, eventType_client_obj_update_hud );
 	ByteIter_Packi( &frm, player->health );
 	ByteIter_Packi( &frm, player->numfrag );
+	ByteIter_Packi( &frm, player->armor );
+	ByteIter_Packi( &frm, quad_sec );
+	ByteIter_Packi( &frm, player->keys );
+	ByteIter_Packi( &frm, player->ammo_rockets );
+	ByteIter_Packi( &frm, player->ammo_shells );
+	ByteIter_Packi( &frm, player->last_pickup_style );
+	ByteIter_Packi( &frm, player->pickup_seq );
 	PackFrame_End( bi_out, &frm );
 }
 
@@ -1290,24 +1317,186 @@ static void PlayerCheckMove( at_player_t *player )
 		else if ( w == 2 )
 			player->move = (playerMove)(player->move | playerMove_weapon_chainsaw);
 	}
+
+	if ( sv_time < player->quad_until )
+	{
+		player->move = (playerMove)(player->move | playerMove_quad);
+	}
+}
+
+static void PlayerEmitPickupGfx( vec3d_t origin, gfxStyle gfx )
+{
+	byte_iter_t frm;
+	PackFrame_Begin( bi_out, &frm );
+	ByteIter_Packi( &frm, UNIQUE_INVALIDE );
+	ByteIter_Packi( &frm, eventType_client_gfx_create );
+	ByteIter_Packi( &frm, gfx );
+	ByteIter_Pack3fv( &frm, origin );
+	PackFrame_End( bi_out, &frm );
 }
 
 static void PlayerCollide_func( ati_t *self, ati_t *other )
 {
-// 	const char	*com_res;
-
 	at_player_t	*player;
        
 	player = ADDR_OF_BASE( at_player_t, atif, self );
 
-//	__named_message( "object [%s:%s] collide with object [%s:%s]\n", self->ati_obj->type, self->ati_obj->name, other->ati_obj->type, other->ati_obj->name );
-
 	if ( !strcmp( other->ati_obj->type, "switch" ) )
 	{
-		/*com_res =*/ other->ftbl->Com( other, "inside" );
+		other->ftbl->Com( other, "inside" );
 		if ( player->ev_use )
 		{
-			/*com_res =*/ other->ftbl->Com( other, "use" );
+			other->ftbl->Com( other, "use" );
+		}
+	}
+	else if ( !strcmp( other->ati_obj->type, "item" ) && !player->is_dead )
+	{
+		const char *style = other->ftbl->Com( other, "query" );
+		bool_t took = false;
+		itemStyle picked = itemStyle_none;
+		gfxStyle gfx = gfxStyle_none;
+
+		if ( !style || !strcmp( style, "inactive" ) )
+			return;
+
+		if ( !strcmp( style, "health" ) )
+		{
+			if ( player->health < 100 )
+			{
+				player->health += 25;
+				if ( player->health > 100 )
+					player->health = 100;
+				took = true;
+				picked = itemStyle_health;
+				gfx = gfxStyle_pickup_health;
+			}
+		}
+		else if ( !strcmp( style, "megahealth" ) )
+		{
+			if ( player->health < 200 )
+			{
+				player->health += 100;
+				if ( player->health > 200 )
+					player->health = 200;
+				player->time_overheal_decay = sv_time + 2000;
+				took = true;
+				picked = itemStyle_megahealth;
+				gfx = gfxStyle_pickup_powerup;
+			}
+		}
+		else if ( !strcmp( style, "armor" ) )
+		{
+			if ( player->armor < 200 )
+			{
+				player->armor += 100;
+				if ( player->armor > 200 )
+					player->armor = 200;
+				took = true;
+				picked = itemStyle_armor;
+				gfx = gfxStyle_pickup_armor;
+			}
+		}
+		else if ( !strcmp( style, "quad" ) )
+		{
+			msec_t base = ( sv_time < player->quad_until ) ? player->quad_until : sv_time;
+			player->quad_until = base + 25000;
+			if ( player->quad_until > sv_time + 45000 )
+				player->quad_until = sv_time + 45000;
+			took = true;
+			picked = itemStyle_quad;
+			gfx = gfxStyle_pickup_powerup;
+		}
+		else if ( !strcmp( style, "rocket" ) )
+		{
+			if ( player->ammo_rockets < 99 )
+			{
+				player->ammo_rockets += 8;
+				if ( player->ammo_rockets > 99 )
+					player->ammo_rockets = 99;
+				took = true;
+				picked = itemStyle_rocket;
+				gfx = gfxStyle_pickup_weapon;
+			}
+		}
+		else if ( !strcmp( style, "rlaunch" ) )
+		{
+			if ( player->ammo_rockets < 99 )
+			{
+				player->ammo_rockets += 10;
+				if ( player->ammo_rockets > 99 )
+					player->ammo_rockets = 99;
+				took = true;
+				picked = itemStyle_rlaunch;
+				gfx = gfxStyle_pickup_weapon;
+			}
+		}
+		else if ( !strcmp( style, "shells" ) )
+		{
+			if ( player->ammo_shells < 99 )
+			{
+				player->ammo_shells += 12;
+				if ( player->ammo_shells > 99 )
+					player->ammo_shells = 99;
+				took = true;
+				picked = itemStyle_shells;
+				gfx = gfxStyle_pickup_weapon;
+			}
+		}
+		else if ( !strcmp( style, "shotgun" ) )
+		{
+			if ( player->ammo_shells < 99 )
+			{
+				player->ammo_shells += 16;
+				if ( player->ammo_shells > 99 )
+					player->ammo_shells = 99;
+				took = true;
+				picked = itemStyle_shotgun;
+				gfx = gfxStyle_pickup_weapon;
+			}
+		}
+		else if ( !strcmp( style, "chainsaw" ) )
+		{
+			took = true;
+			picked = itemStyle_chainsaw;
+			gfx = gfxStyle_pickup_weapon;
+		}
+		else if ( !strcmp( style, "key_red" ) )
+		{
+			if ( !( player->keys & playerKey_red ) )
+			{
+				player->keys |= playerKey_red;
+				took = true;
+				picked = itemStyle_key_red;
+				gfx = gfxStyle_pickup_key;
+			}
+		}
+		else if ( !strcmp( style, "key_blue" ) )
+		{
+			if ( !( player->keys & playerKey_blue ) )
+			{
+				player->keys |= playerKey_blue;
+				took = true;
+				picked = itemStyle_key_blue;
+				gfx = gfxStyle_pickup_key;
+			}
+		}
+		else if ( !strcmp( style, "key_yellow" ) )
+		{
+			if ( !( player->keys & playerKey_yellow ) )
+			{
+				player->keys |= playerKey_yellow;
+				took = true;
+				picked = itemStyle_key_yellow;
+				gfx = gfxStyle_pickup_key;
+			}
+		}
+
+		if ( took )
+		{
+			other->ftbl->Com( other, "take" );
+			player->last_pickup_style = picked;
+			player->pickup_seq++;
+			PlayerEmitPickupGfx( player->origin, gfx );
 		}
 	}
 }
@@ -1585,6 +1774,13 @@ static void RunPlayer( ati_t *atif, atiRun run )
 		{
 			PlayerRespawn ( player );
 		}
+
+		// Classic Quake overheal decay above 100 HP (1 HP/sec)
+		if ( !player->is_dead && player->health > 100 && sv_time >= player->time_overheal_decay + 1000 )
+		{
+			player->health--;
+			player->time_overheal_decay = sv_time;
+		}
 		
 		if ( player->ev_valid == false )
 		{
@@ -1624,9 +1820,12 @@ static void RunPlayer( ati_t *atif, atiRun run )
 		}
 		if ( player->ev_shoot )
 		{
+			sh_var_t *var_inf = g_api.SH_GetVar( "sv_infinite_ammo" );
+			bool_t inf_ammo = ( !player->has_human_input ) || ( var_inf && var_inf->ivalue );
+
 			if ( player->ev_weapon == 2 )
 			{
-				// GUCCI Chainsaw: rapid melee shredding every 110 msec
+				// GUCCI Chainsaw: rapid melee shredding every 110 msec (always infinite)
 				if ( sv_time - player->time_last_shoot > 110 && !player->is_dead )
 				{
 					PlayerFireChainsaw( atif, player );
@@ -1636,8 +1835,10 @@ static void RunPlayer( ati_t *atif, atiRun run )
 			else if ( player->ev_weapon == 1 )
 			{
 				// Shotgun: 10-pellet spread blast every 750 msec
-				if ( sv_time - player->time_last_shoot > 750 && !player->is_dead )
+				if ( sv_time - player->time_last_shoot > 750 && !player->is_dead && ( inf_ammo || player->ammo_shells > 0 ) )
 				{
+					if ( !inf_ammo )
+						player->ammo_shells--;
 					PlayerFireShotgun( atif, player );
 					player->time_last_shoot = sv_time;
 				}
@@ -1645,8 +1846,10 @@ static void RunPlayer( ati_t *atif, atiRun run )
 			else
 			{
 				// Rocket launcher: shoots every 500 msec from right-hand launcher muzzle converging on crosshair
-				if ( sv_time - player->time_last_shoot > 500 && !player->is_dead )
+				if ( sv_time - player->time_last_shoot > 500 && !player->is_dead && ( inf_ammo || player->ammo_rockets > 0 ) )
 				{
+					if ( !inf_ammo )
+						player->ammo_rockets--;
 					unique_t	id_rocket;
 					hobj_t		*obj_rocket;
 					vec3d_t		fwd, up_ref = { 0.0f, 1.0f, 0.0f }, right, up;
@@ -1765,6 +1968,26 @@ static void HurtPlayer( ati_t *self, ati_t *other, vec3d_t kill_center, fp_t des
 	
 	hurt += 5;
 
+	// Quad Damage multiplier from attacker
+	if ( other && other->ati_obj && !strcmp( other->ati_obj->type, "player" ) )
+	{
+		at_player_t *attacker = ADDR_OF_BASE( at_player_t, atif, other );
+		if ( sv_time < attacker->quad_until )
+		{
+			hurt *= ( self == other ) ? 2 : 4;
+		}
+	}
+
+	// Armor absorbs 60% of incoming damage
+	if ( player->armor > 0 && hurt > 0 )
+	{
+		int saved = ( hurt * 3 ) / 5;
+		if ( saved > player->armor )
+			saved = player->armor;
+		player->armor -= saved;
+		hurt -= saved;
+	}
+
 	player->health -= hurt;
 
 	if ( player->health <= 0 )
@@ -1822,7 +2045,9 @@ static int GetiPlayer( ati_t *self, atiP param )
 	switch( param )
 	{
 	case atiP_is_ground:
-		return player->is_ground;				
+		return player->is_ground;
+	case atiP_keys:
+		return player->keys;
 	default:
 		__error( "param = %d\n", param );
 	}

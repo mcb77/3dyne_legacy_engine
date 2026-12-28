@@ -90,4 +90,52 @@ void CL_CreateGfxFromEvent( byte_iter_t *bi )
 		expl = CL_CreateExplosion( origin, explosionStyle_blood1 );
 		U_ListInsertAtHead( &cl_ati_wakeup_list, expl );
 	}
+	else if ( gfx_style == gfxStyle_pickup_health )
+	{
+		cl_ati_t	*expl;
+
+		g_api.SND_AddJobByName( "sound.sinus2", SND_TYPE_NORMAL, 3, origin );
+		expl = CL_CreateExplosion( origin, explosionStyle_stardust );
+		U_ListInsertAtHead( &cl_ati_wakeup_list, expl );
+	}
+	else if ( gfx_style == gfxStyle_pickup_armor )
+	{
+		cl_ati_t	*expl;
+
+		g_api.SND_AddJobByName( "sound.test1", SND_TYPE_NORMAL, 3, origin );
+		expl = CL_CreateExplosion( origin, explosionStyle_stardust );
+		U_ListInsertAtHead( &cl_ati_wakeup_list, expl );
+	}
+	else if ( gfx_style == gfxStyle_pickup_powerup )
+	{
+		cl_ati_t	*expl;
+
+		g_api.SND_AddJobByName( "sound.jingle", SND_TYPE_NORMAL, 4, origin );
+		expl = CL_CreateExplosion( origin, explosionStyle_teleport_recv );
+		U_ListInsertAtHead( &cl_ati_wakeup_list, expl );
+	}
+	else if ( gfx_style == gfxStyle_pickup_weapon )
+	{
+		cl_ati_t	*expl;
+
+		g_api.SND_AddJobByName( "menu.sound.enter", SND_TYPE_NORMAL, 3, origin );
+		expl = CL_CreateExplosion( origin, explosionStyle_stardust );
+		U_ListInsertAtHead( &cl_ati_wakeup_list, expl );
+	}
+	else if ( gfx_style == gfxStyle_pickup_key )
+	{
+		cl_ati_t	*expl;
+
+		g_api.SND_AddJobByName( "sound.jingle", SND_TYPE_NORMAL, 4, origin );
+		expl = CL_CreateExplosion( origin, explosionStyle_stardust );
+		U_ListInsertAtHead( &cl_ati_wakeup_list, expl );
+	}
+	else if ( gfx_style == gfxStyle_item_respawn )
+	{
+		cl_ati_t	*expl;
+
+		g_api.SND_AddJobByName( "sound.sinus3", SND_TYPE_NORMAL, 2, origin );
+		expl = CL_CreateExplosion( origin, explosionStyle_stardust );
+		U_ListInsertAtHead( &cl_ati_wakeup_list, expl );
+	}
 }

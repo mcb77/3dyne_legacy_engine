@@ -653,6 +653,29 @@ int g_main( int argc, char* argv[] )
 		}
 	}
 
+	{
+		static const char *pickup_res[] = {
+			"models/medkit1.d/resources.hobj",
+			"models/megahealth1.d/resources.hobj",
+			"models/armor1.d/resources.hobj",
+			"models/quad1.d/resources.hobj",
+			"models/keycard1.d/resources.hobj",
+			"models/shells1.d/resources.hobj",
+			NULL
+		};
+		int pi;
+		for ( pi = 0; pickup_res[pi]; pi++ )
+		{
+			ib_file_t *h_p = IB_Open( pickup_res[pi] );
+			if ( h_p )
+			{
+				IB_Close( h_p );
+				__named_message( "add resources: %s\n", pickup_res[pi] );
+				G_ResourceFromClass( g_rs, pickup_res[pi] );
+			}
+		}
+	}
+
 	__named_message( "add resources: models/rocket1.d/resources.hobj\n" );
 	G_ResourceFromClass( g_rs, "models/rocket1.d/resources.hobj" );
 

@@ -92,6 +92,7 @@ typedef enum
 	atiP_velocity3fv,	// vec3d
 	atiP_is_ground,		// bool/int
 	atiP_fragadd,		// int
+	atiP_keys,		// int bitmask (playerKey)
 	atiP_num
 } atiP;
 
