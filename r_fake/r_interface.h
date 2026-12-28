@@ -42,6 +42,7 @@
 
 // set from world framw
 void R_SetLocalLightInfos( int info_num, ri_local_light_t *infos[] );
+void R_SetModelInfos( int info_num, ri_model_t *infos[] );
 void R_SetSpriteInfos( int info_num, ri_sprite_t *infos[] );
 void R_SetPsysInfos( int info_num, ri_psys_t *infos[] );
 void R_SetHaloInfos( int info_num, ri_halo_t *infos[] );

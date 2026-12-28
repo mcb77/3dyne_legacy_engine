@@ -59,6 +59,7 @@ cl_ati_t * CL_CreateView( unique_t id, byte_iter_t *bi );
 cl_ati_t * CL_CreateItem( unique_t id, byte_iter_t *bi );
 cl_ati_t * CL_CreatePsys( unique_t id, byte_iter_t *bi );
 cl_ati_t * CL_CreateRocket( unique_t id, byte_iter_t *bi );
+cl_ati_t * CL_CreateDoor( unique_t id, byte_iter_t *bi );
 
 // tmp objects
 cl_ati_t * CL_CreateExplosion( vec3d_t origin, explosionStyle style );

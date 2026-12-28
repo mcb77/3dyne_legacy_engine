@@ -661,6 +661,7 @@ int g_main( int argc, char* argv[] )
 			"models/quad1.d/resources.hobj",
 			"models/keycard1.d/resources.hobj",
 			"models/shells1.d/resources.hobj",
+			"models/door1.d/resources.hobj",
 			NULL
 		};
 		int pi;

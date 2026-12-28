@@ -2073,6 +2073,7 @@ void GC_DoRFDraw()
 				{
 					
 					R_SetLocalLightInfos( gc_state->cl.ri_local_light_num, gc_state->cl.ri_local_lights );
+					R_SetModelInfos( gc_state->cl.ri_model_num, gc_state->cl.ri_models );
 					
 					R_SetSpriteInfos( gc_state->cl.ri_sprite_num, gc_state->cl.ri_sprites );
 					R_SetPsysInfos( gc_state->cl.ri_psys_num, gc_state->cl.ri_psyss );
@@ -2080,22 +2081,6 @@ void GC_DoRFDraw()
 				}
 				
 				R_RenderView();
-
-				//
-				// draw render models (after R_RenderView so skybox doesn't overwrite them)
-				//
-				if ( j != 0 && gc_state->cl.ri_model_num > 0 )
-				{
-					glEnable( GL_DEPTH_TEST );
-					glDepthFunc( GL_GEQUAL );
-					glDepthMask( GL_TRUE );
-					glDisable( GL_BLEND );
-					glTexEnvi( GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE );
-					for ( i = 0; i < gc_state->cl.ri_model_num; i++ )
-					{
-						G_DrawModel( gc_state->cl.ri_models[i]->md->cs_root );
-					}
-				}
 
 				//
 				// draw first-person weapon viewmodel in camera-local space

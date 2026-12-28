@@ -91,6 +91,7 @@ typedef enum
 	eventType_client_typeinfo_item,		// shows map item
 	eventType_client_typeinfo_psys,		// shows map psys
 	eventType_client_typeinfo_rocket,	// a flying rocket
+	eventType_client_typeinfo_door,		// sliding solid door
 
 	eventType_client_typeinfo_last,
 
@@ -99,6 +100,7 @@ typedef enum
 
 	eventType_client_obj_update_ipo,	// {vec3d_t ipo1, ipo2 }, for whole server frame
 	eventType_client_obj_update_pos,	// {vec3d_t}
+	eventType_client_obj_update_size,	// {vec3d_t}
 	eventType_client_obj_update_style,	// {enum}
 	eventType_client_obj_update_state,	// {int}
 	eventType_client_obj_update_angles,	// {fp_t lon,lat,yaw}
@@ -164,6 +166,27 @@ typedef enum
 
 typedef enum
 {
+	doorStyle_none = 0,
+	doorStyle_metal,
+	doorStyle_red,
+	doorStyle_blue,
+	doorStyle_yellow,
+
+	doorStyle_num
+} doorStyle;
+
+// Extra HUD notification banner IDs (reusing pickup banner channel, >= 100)
+typedef enum
+{
+	hudMsg_need_key_red      = 100,
+	hudMsg_need_key_blue     = 101,
+	hudMsg_need_key_yellow   = 102,
+	hudMsg_door_unlocked     = 103,
+	hudMsg_door_need_switch  = 104
+} hudMsg;
+
+typedef enum
+{
 	psysStyle_none = 0,
 	psysStyle_fire1,
 	psysStyle_fire2,
@@ -214,6 +237,9 @@ typedef enum
 	gfxStyle_pickup_weapon,
 	gfxStyle_pickup_key,
 	gfxStyle_item_respawn,
+	gfxStyle_door_move,
+	gfxStyle_door_locked,
+	gfxStyle_door_unlock,
 
 	gfxStyle_num
 } gfxStyle;

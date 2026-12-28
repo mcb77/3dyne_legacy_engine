@@ -319,6 +319,11 @@ const char * CL_RunFrame( const char *in )
 						ati = CL_CreateRocket( id, &frm );
 						break;
 					}
+					case eventType_client_typeinfo_door:
+					{
+						ati = CL_CreateDoor( id, &frm );
+						break;
+					}
 					default:
 					{
 						__error( "unkown typeinfo\n" );

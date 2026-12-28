@@ -114,6 +114,7 @@ typedef struct at_player_s
 	int		ammo_shells;
 	msec_t		quad_until;
 	msec_t		time_overheal_decay;
+	msec_t		time_door_msg;
 	int		last_pickup_style;
 	int		pickup_seq;
 
@@ -1347,6 +1348,43 @@ static void PlayerCollide_func( ati_t *self, ati_t *other )
 		if ( player->ev_use )
 		{
 			other->ftbl->Com( other, "use" );
+		}
+	}
+	else if ( !strcmp( other->ati_obj->type, "door" ) && !player->is_dead )
+	{
+		char cmd[32];
+		const char *res;
+
+		sprintf( cmd, "%s %d", player->ev_use ? "use" : "touch", player->keys );
+		res = other->ftbl->Com( other, cmd );
+		if ( res && player->has_human_input )
+		{
+			if ( !strcmp( res, "unlocked" ) )
+			{
+				player->last_pickup_style = hudMsg_door_unlocked;
+				player->pickup_seq++;
+				player->time_door_msg = sv_time;
+			}
+			else if ( sv_time >= player->time_door_msg + 1800 )
+			{
+				int msg_id = 0;
+				if ( !strcmp( res, "need_red" ) )
+					msg_id = hudMsg_need_key_red;
+				else if ( !strcmp( res, "need_blue" ) )
+					msg_id = hudMsg_need_key_blue;
+				else if ( !strcmp( res, "need_yellow" ) )
+					msg_id = hudMsg_need_key_yellow;
+				else if ( !strcmp( res, "need_switch" ) )
+					msg_id = hudMsg_door_need_switch;
+
+				if ( msg_id )
+				{
+					player->last_pickup_style = msg_id;
+					player->pickup_seq++;
+					player->time_door_msg = sv_time;
+					PlayerEmitPickupGfx( player->origin, gfxStyle_door_locked );
+				}
+			}
 		}
 	}
 	else if ( !strcmp( other->ati_obj->type, "item" ) && !player->is_dead )

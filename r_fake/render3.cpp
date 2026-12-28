@@ -89,6 +89,9 @@ ri_local_light_t	**ri_local_lights;
 int			ri_sprite_num;	// set by R_SetSpriteInfos
 ri_sprite_t	**ri_sprite_infos;
 
+int			ri_model_num;	// set by R_SetModelInfos
+ri_model_t	**ri_model_infos;
+
 int			ri_psys_num;	// set by R_SetPsysInfos
 ri_psys_t	**ri_psys_infos;
 
@@ -1835,6 +1838,12 @@ void R_SetLocalLightInfos( int info_num, ri_local_light_t *infos[] )
 	ri_local_lights = infos;
 }
 
+void R_SetModelInfos( int info_num, ri_model_t *infos[] )
+{
+	ri_model_num = info_num;
+	ri_model_infos = infos;
+}
+
 void R_SetSpriteInfos( int info_num, ri_sprite_t *infos[] )
 {
 	ri_sprite_num = info_num;
@@ -1968,8 +1977,35 @@ void R_Prepare( void )
        	glEnable( GL_TEXTURE_2D );
 
 	ri_local_light_num = 0;
+	ri_model_num = 0;
 	ri_sprite_num = 0;
 	ri_psys_num = 0;
+	ri_halo_num = 0;
+}
+
+void G_DrawModel( md_coordsys_t *root );
+
+static void R_RenderModels( void )
+{
+	int i;
+
+	if ( ri_model_num <= 0 )
+		return;
+
+	glEnable( GL_DEPTH_TEST );
+	glDepthFunc( GL_GEQUAL );
+	glDepthMask( GL_TRUE );
+	glDisable( GL_BLEND );
+	glDisable( GL_CULL_FACE );
+	glEnable( GL_TEXTURE_2D );
+	glTexEnvi( GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE );
+
+	for ( i = 0; i < ri_model_num; i++ )
+	{
+		G_DrawModel( ri_model_infos[i]->md->cs_root );
+	}
+
+	glColor4f( 1.0f, 1.0f, 1.0f, 1.0f );
 }
 
 void R_RenderView( void )
@@ -2006,6 +2042,11 @@ void R_RenderView( void )
 //	R_GetDepthBufferAccuracy();
 
 	R_RenderShaders();
+
+	// Draw opaque 3D models (doors, pickups, bots, rockets) BEFORE transparent
+	// sprites/particles/halos so explosions and sparks in front of doors render on top
+	// and effects behind closed doors are depth-occluded.
+	R_RenderModels();
 
 	R_RenderSprites();
         R_RenderFPsyss();

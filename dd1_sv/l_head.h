@@ -55,6 +55,7 @@ ati_t * ATI_CreateSwitch( hobj_t *switch_obj );
 ati_t * ATI_CreateLight( hobj_t *light_obj );
 ati_t * ATI_CreateCatapult( hobj_t *catapult_obj );
 ati_t * ATI_CreateTeleport( hobj_t *teleport_obj );
+ati_t * ATI_CreateDoor( hobj_t *door_obj );
 
 // tmp objects
 ati_t * ATI_CreatePlayer( hobj_t *player_obj );
@@ -112,6 +113,11 @@ bool_t L_ClipLineByBoundBox( vec3d_t p1, vec3d_t p2, vec3d_t min, vec3d_t max, v
 fp_t L_CollideMapClipLine( ati_t *ati, vec3d_t from, vec3d_t dir, fp_t len, bool_t (*check_func)( ati_t *self, ati_t *other) );
 
 void L_PlaceKillBox( ati_t *ati, vec3d_t origin, vec3d_t rel_min, vec3d_t rel_max, fp_t destruction );
+
+// dynamic solid AABB map (doors, moving platforms)
+void L_SolidMapReset( void );
+void L_SolidMapSet( ati_t *owner, vec3d_t abs_min, vec3d_t abs_max );
+void L_SolidMapRemove( ati_t *owner );
 
 // switchable object map
 void L_SwitchableMapReset( void );

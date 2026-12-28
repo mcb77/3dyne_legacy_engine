@@ -207,10 +207,15 @@ static const char * HUD_PickupMessage( int style )
 	case itemStyle_shells:     return "+12 SHELLS";
 	case itemStyle_shotgun:    return "SHOTGUN +16";
 	case itemStyle_chainsaw:   return "GUCCI CHAINSAW!";
-	case itemStyle_key_red:    return "RED KEYCARD";
-	case itemStyle_key_blue:   return "BLUE KEYCARD";
-	case itemStyle_key_yellow: return "YELLOW KEYCARD";
-	default:                   return NULL;
+	case itemStyle_key_red:        return "RED KEYCARD";
+	case itemStyle_key_blue:       return "BLUE KEYCARD";
+	case itemStyle_key_yellow:     return "YELLOW KEYCARD";
+	case hudMsg_need_key_red:      return "REQUIRES RED KEYCARD!";
+	case hudMsg_need_key_blue:     return "REQUIRES BLUE KEYCARD!";
+	case hudMsg_need_key_yellow:   return "REQUIRES YELLOW KEYCARD!";
+	case hudMsg_door_unlocked:     return "DOOR UNLOCKED!";
+	case hudMsg_door_need_switch:  return "OPENED BY SWITCH!";
+	default:                       return NULL;
 	}
 }
 

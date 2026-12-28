@@ -212,6 +212,220 @@ void L_ClipMoveVolume( move_volume_t *vol )
 
 #define ZERO_EPSILON	( 0.0001 )
 
+/*
+  ==================================================
+  dynamic solid AABB map (doors, moving platforms)
+  ==================================================
+*/
+#define L_SOLID_MAP_MAX	( 128 )
+
+static int	l_num_solid = 0;
+static ati_t	*l_solid_owner[L_SOLID_MAP_MAX];
+static vec3d_t	l_solid_min[L_SOLID_MAP_MAX];
+static vec3d_t	l_solid_max[L_SOLID_MAP_MAX];
+
+void L_SolidMapReset( void )
+{
+	l_num_solid = 0;
+}
+
+void L_SolidMapSet( ati_t *owner, vec3d_t abs_min, vec3d_t abs_max )
+{
+	int	i;
+
+	for ( i = 0; i < l_num_solid; i++ )
+	{
+		if ( l_solid_owner[i] == owner )
+		{
+			Vec3dCopy( l_solid_min[i], abs_min );
+			Vec3dCopy( l_solid_max[i], abs_max );
+			return;
+		}
+	}
+
+	if ( l_num_solid >= L_SOLID_MAP_MAX )
+	{
+		__warning( "L_SolidMapSet: reached L_SOLID_MAP_MAX\n" );
+		return;
+	}
+
+	l_solid_owner[l_num_solid] = owner;
+	Vec3dCopy( l_solid_min[l_num_solid], abs_min );
+	Vec3dCopy( l_solid_max[l_num_solid], abs_max );
+	l_num_solid++;
+}
+
+void L_SolidMapRemove( ati_t *owner )
+{
+	int	i;
+
+	for ( i = 0; i < l_num_solid; i++ )
+	{
+		if ( l_solid_owner[i] == owner )
+		{
+			l_num_solid--;
+			if ( i < l_num_solid )
+			{
+				l_solid_owner[i] = l_solid_owner[l_num_solid];
+				Vec3dCopy( l_solid_min[i], l_solid_min[l_num_solid] );
+				Vec3dCopy( l_solid_max[i], l_solid_max[l_num_solid] );
+			}
+			return;
+		}
+	}
+}
+
+static bool_t TraceSweptAABBvsSolids( vec3d_t rel_min, vec3d_t rel_max, vec3d_t from, vec3d_t delta, fp_t *io_scale, vec3d_t io_norm )
+{
+	int	i, k;
+	bool_t	hit = false;
+	fp_t	dlen = Vec3dLen( delta );
+
+	if ( l_num_solid == 0 || dlen < 1e-6f )
+		return false;
+
+	fp_t	eps_t = 0.0625f / dlen;
+
+	for ( i = 0; i < l_num_solid; i++ )
+	{
+		vec3d_t	emin, emax;
+		fp_t	t_enter = -1e9f;
+		fp_t	t_exit = 1e9f;
+		int	enter_axis = -1;
+		fp_t	enter_sign = 0.0f;
+		bool_t	miss = false;
+
+		for ( k = 0; k < 3; k++ )
+		{
+			emin[k] = l_solid_min[i][k] - rel_max[k];
+			emax[k] = l_solid_max[i][k] - rel_min[k];
+
+			if ( fabs( delta[k] ) < 1e-7f )
+			{
+				if ( from[k] <= emin[k] || from[k] >= emax[k] )
+				{
+					miss = true;
+					break;
+				}
+			}
+			else
+			{
+				fp_t t0 = ( emin[k] - from[k] ) / delta[k];
+				fp_t t1 = ( emax[k] - from[k] ) / delta[k];
+				fp_t s = -1.0f;
+				if ( t0 > t1 )
+				{
+					fp_t tmp = t0; t0 = t1; t1 = tmp;
+					s = 1.0f;
+				}
+				if ( t0 > t_enter )
+				{
+					t_enter = t0;
+					enter_axis = k;
+					enter_sign = s;
+				}
+				if ( t1 < t_exit )
+				{
+					t_exit = t1;
+				}
+				if ( t_enter > t_exit )
+				{
+					miss = true;
+					break;
+				}
+			}
+		}
+
+		if ( miss || t_exit <= 0.0f || t_enter >= *io_scale )
+			continue;
+
+		if ( t_enter >= 0.0f && enter_axis >= 0 )
+		{
+			fp_t hit_t = t_enter - eps_t;
+			if ( hit_t < 0.0f )
+				hit_t = 0.0f;
+			if ( hit_t < *io_scale )
+			{
+				*io_scale = hit_t;
+				Vec3dInit( io_norm, 0.0f, 0.0f, 0.0f );
+				io_norm[enter_axis] = enter_sign;
+				hit = true;
+			}
+		}
+		else if ( t_enter < 0.0f )
+		{
+			// Already touching/slightly overlapping: only block movement deeper inside
+			int best_axis = 0;
+			fp_t best_sign = -1.0f;
+			fp_t best_pen = 1e9f;
+			for ( k = 0; k < 3; k++ )
+			{
+				fp_t p_lo = from[k] - emin[k];
+				fp_t p_hi = emax[k] - from[k];
+				if ( p_lo < best_pen ) { best_pen = p_lo; best_axis = k; best_sign = -1.0f; }
+				if ( p_hi < best_pen ) { best_pen = p_hi; best_axis = k; best_sign =  1.0f; }
+			}
+			if ( delta[best_axis] * best_sign < 0.0f && 0.0f < *io_scale )
+			{
+				*io_scale = 0.0f;
+				Vec3dInit( io_norm, 0.0f, 0.0f, 0.0f );
+				io_norm[best_axis] = best_sign;
+				hit = true;
+			}
+		}
+	}
+
+	return hit;
+}
+
+static fp_t TraceRayvsSolids( vec3d_t from, vec3d_t delta, fp_t max_scale )
+{
+	int	i, k;
+	fp_t	best = max_scale;
+
+	for ( i = 0; i < l_num_solid; i++ )
+	{
+		fp_t	t_enter = 0.0f;
+		fp_t	t_exit = best;
+		bool_t	miss = false;
+
+		for ( k = 0; k < 3; k++ )
+		{
+			if ( fabs( delta[k] ) < 1e-7f )
+			{
+				if ( from[k] < l_solid_min[i][k] || from[k] > l_solid_max[i][k] )
+				{
+					miss = true;
+					break;
+				}
+			}
+			else
+			{
+				fp_t t0 = ( l_solid_min[i][k] - from[k] ) / delta[k];
+				fp_t t1 = ( l_solid_max[i][k] - from[k] ) / delta[k];
+				if ( t0 > t1 )
+				{
+					fp_t tmp = t0; t0 = t1; t1 = tmp;
+				}
+				if ( t0 > t_enter ) t_enter = t0;
+				if ( t1 < t_exit )  t_exit = t1;
+				if ( t_enter > t_exit )
+				{
+					miss = true;
+					break;
+				}
+			}
+		}
+
+		if ( !miss && t_enter < best )
+		{
+			best = t_enter;
+		}
+	}
+
+	return best;
+}
+
 static void CalcBoundBoxPlaneDists ( vec3d_t min, vec3d_t max, vec3d_t norm, fp_t dist, fp_t *d1, fp_t *d2 )
 {
 	int             i;                                                      
@@ -272,11 +486,19 @@ fp_t L_TraceClipBoundBoxMove( vec3d_t rel_min, vec3d_t rel_max, vec3d_t from, ve
 	tr.surf_flags = BM_SURF_MAP_WALL;
 	g_api.Map_TraceBB( &tr, min_from, max_from, min_to, max_to );
 
+	Vec3dSub( delta, to, from );
+
 	if ( !tr.plane )
 	{
-		Vec3dCopy( clip_pos, to );
+		scale = 1.0f;
 		Vec3dInit( clip_norm, 0, 0, 0 );
-		return 1.0;
+		if ( TraceSweptAABBvsSolids( rel_min, rel_max, from, delta, &scale, clip_norm ) )
+		{
+			Vec3dMA( clip_pos, scale, delta, from );
+			return scale;
+		}
+		Vec3dCopy( clip_pos, to );
+		return 1.0f;
 	}
 
 //	printf( "plane: %p\n", tr.plane );
@@ -300,11 +522,9 @@ fp_t L_TraceClipBoundBoxMove( vec3d_t rel_min, vec3d_t rel_max, vec3d_t from, ve
 		__error( "got invalide scale %f from trace\n", scale );
 	}
 
-	Vec3dSub( delta, to, from );
-	Vec3dMA( clip_pos, scale, delta, from );
 	Vec3dCopy( clip_norm, tr.plane->norm );
-
-//	printf( "d1 %f, d2 %f, scale %f\n", d_from, d_to, scale );
+	TraceSweptAABBvsSolids( rel_min, rel_max, from, delta, &scale, clip_norm );
+	Vec3dMA( clip_pos, scale, delta, from );
 
 	return scale;
 }
@@ -313,24 +533,30 @@ fp_t L_TraceClipLineMove( vec3d_t from, vec3d_t dir, fp_t len )
 {
 	g_trace_t	tr;
 	vec3d_t		to;
+	vec3d_t		delta;
 	
 	fp_t		d1, d2;
 	fp_t		scale;
 
-	Vec3dMA( to, len, dir, from );
+	Vec3dScale( delta, len, dir );
+	Vec3dAdd( to, from, delta );
 
 	tr.surf_flags = BM_SURF_MAP_WALL;
 	g_api.Map_TraceLine( &tr, from, to );
 
 	if ( !tr.plane )
 	{
-		return 1.0;
+		scale = 1.0f;
 	}
-	
-	d1 = Vec3dDotProduct( from, tr.plane->norm ) - tr.plane->dist;
-	d2 = Vec3dDotProduct( to, tr.plane->norm ) - tr.plane->dist;	
+	else
+	{
+		d1 = Vec3dDotProduct( from, tr.plane->norm ) - tr.plane->dist;
+		d2 = Vec3dDotProduct( to, tr.plane->norm ) - tr.plane->dist;	
 
-	scale = d1/(d1-d2);
+		scale = d1/(d1-d2);
+	}
+
+	scale = TraceRayvsSolids( from, delta, scale );
 
 	return scale;
 }

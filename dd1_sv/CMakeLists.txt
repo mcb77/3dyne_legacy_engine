@@ -53,6 +53,7 @@ set( SRC server.cpp
 	at_item.cpp
 	at_psys.cpp
 	at_switch.cpp
+	at_door.cpp
 	at_light.cpp
 	at_rocket.cpp
 	SV_Catapult.cpp

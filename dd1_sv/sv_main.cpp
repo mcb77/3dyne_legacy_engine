@@ -108,6 +108,7 @@ void SV_Init( void )
 	U_InitMap( &sv_id_to_ati_map, map_default, L_AtiCompareKeys, L_AtiGetKey );
 
 	L_SwitchableMapReset();
+	L_SolidMapReset();
 
 	sv_frame_count = 0;
 	sv_num_player = 0;
@@ -360,6 +361,7 @@ const char * SV_WorldSpring( const char *in )
 		{ "spectator", ATI_CreateSpectator },
 		{ "catapult", ATI_CreateCatapult },
 		{ "teleport", ATI_CreateTeleport },
+		{ "door", ATI_CreateDoor },
 		{ NULL, NULL }
 	};
 

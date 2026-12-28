@@ -138,4 +138,20 @@ void CL_CreateGfxFromEvent( byte_iter_t *bi )
 		expl = CL_CreateExplosion( origin, explosionStyle_stardust );
 		U_ListInsertAtHead( &cl_ati_wakeup_list, expl );
 	}
+	else if ( gfx_style == gfxStyle_door_move )
+	{
+		g_api.SND_AddJobByName( "sound.test1", SND_TYPE_NORMAL, 3, origin );
+	}
+	else if ( gfx_style == gfxStyle_door_locked )
+	{
+		g_api.SND_AddJobByName( "console.sound.fail", SND_TYPE_NORMAL, 3, origin );
+	}
+	else if ( gfx_style == gfxStyle_door_unlock )
+	{
+		cl_ati_t	*expl;
+
+		g_api.SND_AddJobByName( "sound.jingle", SND_TYPE_NORMAL, 4, origin );
+		expl = CL_CreateExplosion( origin, explosionStyle_stardust );
+		U_ListInsertAtHead( &cl_ati_wakeup_list, expl );
+	}
 }
