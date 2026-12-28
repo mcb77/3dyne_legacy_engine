@@ -5,3 +5,4 @@ depend
 .project
 .cproject
 build
+.cache/**
