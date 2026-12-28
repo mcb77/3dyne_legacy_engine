@@ -37,7 +37,7 @@
 //#include <stdlib.h>
 
 #include <signal.h>
-#include <r_interface.h>
+#include "r_interface.h"
 
 #include "interfaces.h"
 #include "sys_console.h"

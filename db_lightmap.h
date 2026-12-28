@@ -81,10 +81,5 @@ private:
     x_cache_t   cache;          // lightmap combine cache
 
     lightmap_t     *lightmap_hash[LIGHTMAP_SHAPE_ID_HASH_SIZE];
-    ibase::file_handle lm_bin_handle_;
-    ibase::file_handle::mapping lm_bin_mapping_;
-    
-    
-    
 };
 #endif

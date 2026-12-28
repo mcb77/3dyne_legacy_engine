@@ -121,10 +121,7 @@ void LightmapDB_Init( db_lightmap_t *db )
 
 void bake_hobj( hobj_t *o );
 
-lightmap_db_cpp::lightmap_db_cpp( const char* lightmap_bin_name, const char* lightmap_class_name, const char* source_class_name ) 
-: lm_bin_handle_(lightmap_bin_name),
-  lm_bin_mapping_(lm_bin_handle_)
-
+lightmap_db_cpp::lightmap_db_cpp( const char* lightmap_bin_name, const char* lightmap_class_name, const char* source_class_name )
 {
     
     U_InitList( &lightsource_list );
@@ -166,27 +163,18 @@ lightmap_db_cpp::lightmap_db_cpp( const char* lightmap_bin_name, const char* lig
     //
     // load lightmap binary
     //
-#if 0
     h = IB_Open( lightmap_bin_name );
     if ( !h )
     {
         __error( "can't open lightmap binary\n" );
     }
-    
+
     filesize = IB_GetSize( h );
     lightmap_bin = (unsigned char *)NEWBYTES( filesize );
     __chkptr( lightmap_bin );
 
     IB_Read( lightmap_bin, filesize, 1, h );
     IB_Close( h );
-
-    lightmap_bin = lightmap_bin;
-#else
-    filesize = lm_bin_handle_.get_size();
-    
-    lightmap_bin = (unsigned char*)const_cast<char *>(lm_bin_mapping_.ptr());
-    __chkptr( lightmap_bin );
-#endif
 
     //
     // load lightmap class

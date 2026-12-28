@@ -122,6 +122,7 @@ set( ENGINE_SRC g_main.cpp
 	sst_sdl.cpp
 	ca_service.cpp
 	ib_service.cpp
+	meh_service.cpp
 	shared/shock.cpp
 	sys_time.cpp
 	sys_console.cpp
