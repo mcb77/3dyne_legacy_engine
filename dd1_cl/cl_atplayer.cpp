@@ -52,7 +52,7 @@ typedef struct cl_at_player_s
 	vec3d_t		origin_next;
 	msec_t		time_next;
 
-	fp_t		time_rel;	// ms since the current interpolation segment began
+	msec_t		time_rel;	// ms since the current interpolation segment began
 	msec_t		duration;
 
 	// event from server
@@ -167,7 +167,7 @@ static void RunPlayer( cl_ati_t *atif )
 		g_api.Render_Sprite( &player->ri_sprite );
 	}
 
-	player->time_rel += cl_time_delta * 1000.0; // cl_time_delta is sec, time_rel is ms
+	player->time_rel += (msec_t)( cl_time_delta * 1000.0 + 0.5 ); // cl_time_delta is sec, time_rel is ms; round to nearest ms
 }
 
 /*
