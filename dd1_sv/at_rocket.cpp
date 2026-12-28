@@ -64,6 +64,7 @@ typedef struct at_rocket_s
 	vec3d_t		pos_move;
 	move_volume_t	move_vol;
 	fp_t		speed;
+	fp_t		damage;
 
 	// update_ipo, send to client
 	vec3d_t		ipo1;
@@ -97,12 +98,22 @@ static const char * ComRocket( ati_t *atif, const char *in )
 */
 static void InitRocketFromClass( at_rocket_t *rocket, hobj_t *obj )
 {
+	hpair_t *pair;
+
 	EasyFindVec3d( rocket->origin, obj, "origin" );
 	EasyFindVec3d( rocket->dir, obj, "dir" );
 
 	EasyFindClsrefAsUnique( &rocket->id_owner, obj, "owner" );
 
 	rocket->speed = 256.0*4.0;
+	pair = FindHPair( obj, "speed" );
+	if ( pair )
+		HPairCastToFloat_safe( &rocket->speed, pair );
+
+	rocket->damage = 90.0f;
+	pair = FindHPair( obj, "damage" );
+	if ( pair )
+		HPairCastToFloat_safe( &rocket->damage, pair );
 	
 	// init rocket move_volume
 	{
@@ -167,7 +178,8 @@ static bool_t RocketCheck_func( ati_t *self, ati_t *other )
 	
 //	__named_message( "object [%s:%s] collide with object [%s:%s]\n", self->ati_obj->type, self->ati_obj->name, other->ati_obj->type, other->ati_obj->name );
 
-	if ( !strcmp( other->ati_obj->type, "player" ) )
+	if ( !strcmp( other->ati_obj->type, "player" ) ||
+	     !strcmp( other->ati_obj->type, "monster" ) )
 	{
 		if ( other->id != rocket->id_owner )
 		{
@@ -175,7 +187,6 @@ static bool_t RocketCheck_func( ati_t *self, ati_t *other )
 		}
 		else
 		{
-//			__named_message( "rocket ignores its owner\n" );
 			return false;
 		}
 	}
@@ -356,7 +367,7 @@ static void RunRocket( ati_t *atif, atiRun run )
 
 			owner = L_AtiSearchById( rocket->id_owner );
 			// the owner of the killbox is the owner of the rocket
-			L_PlaceKillBox( owner, rocket->pos_move, rel_min, rel_max, 90.0 );
+			L_PlaceKillBox( owner, rocket->pos_move, rel_min, rel_max, rocket->damage );
 	
 			// send: update_style
 			{

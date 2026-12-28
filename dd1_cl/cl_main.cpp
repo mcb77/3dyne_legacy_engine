@@ -324,6 +324,11 @@ const char * CL_RunFrame( const char *in )
 						ati = CL_CreateDoor( id, &frm );
 						break;
 					}
+					case eventType_client_typeinfo_monster:
+					{
+						ati = CL_CreateMonster( id, &frm );
+						break;
+					}
 					default:
 					{
 						__error( "unkown typeinfo\n" );

@@ -166,6 +166,13 @@ const char * SV_RunFrame( const char *in )
 		sv_time_last_frame = sv_time_current_frame;
 		sv_time_current_frame = atoi( tkn );
 
+		if ( sv_frame_count == 0 )
+		{
+			// First server frame: avoid huge dt from menu/console time causing
+			// grounded players & monsters to tunnel straight through floors.
+			sv_time_last_frame = ( sv_time_current_frame > 16 ) ? ( sv_time_current_frame - 16 ) : 0;
+		}
+
 		if ( sv_time_current_frame <= sv_time_last_frame )
 		{
 			__warning( "current time < last time\n" );
@@ -186,10 +193,10 @@ const char * SV_RunFrame( const char *in )
 			 sv_time_delta_frame );
 #endif
 
-	if ( sv_delta_sec > 0.5 )
+	if ( sv_delta_sec > 0.1 )
 	{
 		__warning( "clip server frame time delta !!!\n" );
-		sv_delta_sec = 0.5;
+		sv_delta_sec = 0.1;
 	}
 	
 	sv_time = sv_time_current_frame;
@@ -362,6 +369,7 @@ const char * SV_WorldSpring( const char *in )
 		{ "catapult", ATI_CreateCatapult },
 		{ "teleport", ATI_CreateTeleport },
 		{ "door", ATI_CreateDoor },
+		{ "monster", ATI_CreateMonster },
 		{ NULL, NULL }
 	};
 

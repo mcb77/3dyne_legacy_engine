@@ -93,6 +93,7 @@ typedef enum
 	atiP_is_ground,		// bool/int
 	atiP_fragadd,		// int
 	atiP_keys,		// int bitmask (playerKey)
+	atiP_quad_active,	// bool/int (1 if Quad Damage active)
 	atiP_num
 } atiP;
 

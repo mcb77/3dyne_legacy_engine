@@ -1544,7 +1544,9 @@ static ati_t *sg_hit_victim = NULL;
 
 static bool_t ShotgunCheck_func( ati_t *self, ati_t *other )
 {
-	if ( other != self && !strcmp( other->ati_obj->type, "player" ) )
+	if ( other != self &&
+	     ( !strcmp( other->ati_obj->type, "player" ) ||
+	       !strcmp( other->ati_obj->type, "monster" ) ) )
 	{
 		sg_hit_victim = other;
 		return true;
@@ -1867,6 +1869,8 @@ static void RunPlayer( ati_t *atif, atiRun run )
 				if ( sv_time - player->time_last_shoot > 110 && !player->is_dead )
 				{
 					PlayerFireChainsaw( atif, player );
+					if ( player->has_human_input )
+						L_AlertMonstersAt( player->origin, 420.0f, atif );
 					player->time_last_shoot = sv_time;
 				}
 			}
@@ -1878,6 +1882,8 @@ static void RunPlayer( ati_t *atif, atiRun run )
 					if ( !inf_ammo )
 						player->ammo_shells--;
 					PlayerFireShotgun( atif, player );
+					if ( player->has_human_input )
+						L_AlertMonstersAt( player->origin, 750.0f, atif );
 					player->time_last_shoot = sv_time;
 				}
 			}
@@ -1888,6 +1894,8 @@ static void RunPlayer( ati_t *atif, atiRun run )
 				{
 					if ( !inf_ammo )
 						player->ammo_rockets--;
+					if ( player->has_human_input )
+						L_AlertMonstersAt( player->origin, 850.0f, atif );
 					unique_t	id_rocket;
 					hobj_t		*obj_rocket;
 					vec3d_t		fwd, up_ref = { 0.0f, 1.0f, 0.0f }, right, up;
@@ -2059,7 +2067,7 @@ static void HurtPlayer( ati_t *self, ati_t *other, vec3d_t kill_center, fp_t des
 			printf( " ************************** SUICIDE ! *********\n" );
 			player->numfrag--;
 		}
-		else
+		else if ( other && other->ftbl->Seti )
 		{
 			other->ftbl->Seti( other, atiP_fragadd, 1 );
 		}
@@ -2086,6 +2094,8 @@ static int GetiPlayer( ati_t *self, atiP param )
 		return player->is_ground;
 	case atiP_keys:
 		return player->keys;
+	case atiP_quad_active:
+		return ( sv_time < player->quad_until ) ? 1 : 0;
 	default:
 		__error( "param = %d\n", param );
 	}

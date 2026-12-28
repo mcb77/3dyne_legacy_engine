@@ -56,6 +56,7 @@ set( SRC client.cpp
 	cl_atpsys.cpp
 	cl_atswitch.cpp
 	cl_atdoor.cpp
+	cl_atmonster.cpp
 	cl_atlight.cpp
 	cl_atrocket.cpp
 	CL_Explosion.cpp

@@ -92,6 +92,7 @@ typedef enum
 	eventType_client_typeinfo_psys,		// shows map psys
 	eventType_client_typeinfo_rocket,	// a flying rocket
 	eventType_client_typeinfo_door,		// sliding solid door
+	eventType_client_typeinfo_monster,	// placed enemy monster
 
 	eventType_client_typeinfo_last,
 
@@ -175,6 +176,28 @@ typedef enum
 	doorStyle_num
 } doorStyle;
 
+typedef enum
+{
+	monsterStyle_none = 0,
+	monsterStyle_trooper,
+	monsterStyle_berserker,
+	monsterStyle_heavy,
+	monsterStyle_imp,
+
+	monsterStyle_num
+} monsterStyle;
+
+typedef enum
+{
+	monsterMove_idle   = 0,
+	monsterMove_walk   = 1,
+	monsterMove_windup = 2,
+	monsterMove_attack = 4,
+	monsterMove_pain   = 8,
+	monsterMove_dead   = 16,
+	monsterMove_gibbed = 32
+} monsterMove;
+
 // Extra HUD notification banner IDs (reusing pickup banner channel, >= 100)
 typedef enum
 {
@@ -240,6 +263,10 @@ typedef enum
 	gfxStyle_door_move,
 	gfxStyle_door_locked,
 	gfxStyle_door_unlock,
+	gfxStyle_monster_alert,
+	gfxStyle_monster_pain,
+	gfxStyle_monster_death,
+	gfxStyle_imp_fire,
 
 	gfxStyle_num
 } gfxStyle;

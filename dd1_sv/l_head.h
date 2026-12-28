@@ -56,6 +56,7 @@ ati_t * ATI_CreateLight( hobj_t *light_obj );
 ati_t * ATI_CreateCatapult( hobj_t *catapult_obj );
 ati_t * ATI_CreateTeleport( hobj_t *teleport_obj );
 ati_t * ATI_CreateDoor( hobj_t *door_obj );
+ati_t * ATI_CreateMonster( hobj_t *monster_obj );
 
 // tmp objects
 ati_t * ATI_CreatePlayer( hobj_t *player_obj );
@@ -113,6 +114,7 @@ bool_t L_ClipLineByBoundBox( vec3d_t p1, vec3d_t p2, vec3d_t min, vec3d_t max, v
 fp_t L_CollideMapClipLine( ati_t *ati, vec3d_t from, vec3d_t dir, fp_t len, bool_t (*check_func)( ati_t *self, ati_t *other) );
 
 void L_PlaceKillBox( ati_t *ati, vec3d_t origin, vec3d_t rel_min, vec3d_t rel_max, fp_t destruction );
+void L_AlertMonstersAt( vec3d_t pos, fp_t radius, ati_t *instigator );
 
 // dynamic solid AABB map (doors, moving platforms)
 void L_SolidMapReset( void );

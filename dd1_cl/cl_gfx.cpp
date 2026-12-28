@@ -154,4 +154,32 @@ void CL_CreateGfxFromEvent( byte_iter_t *bi )
 		expl = CL_CreateExplosion( origin, explosionStyle_stardust );
 		U_ListInsertAtHead( &cl_ati_wakeup_list, expl );
 	}
+	else if ( gfx_style == gfxStyle_monster_alert )
+	{
+		g_api.SND_AddJobByName( "sound.sinus4", SND_TYPE_NORMAL, 3, origin );
+	}
+	else if ( gfx_style == gfxStyle_monster_pain )
+	{
+		cl_ati_t	*expl;
+
+		g_api.SND_AddJobByName( "sound.test1", SND_TYPE_NORMAL, 2, origin );
+		expl = CL_CreateExplosion( origin, explosionStyle_blood1 );
+		U_ListInsertAtHead( &cl_ati_wakeup_list, expl );
+	}
+	else if ( gfx_style == gfxStyle_monster_death )
+	{
+		cl_ati_t	*expl;
+
+		g_api.SND_AddJobByName( "menu.sound.escape", SND_TYPE_NORMAL, 3, origin );
+		expl = CL_CreateExplosion( origin, explosionStyle_blood1 );
+		U_ListInsertAtHead( &cl_ati_wakeup_list, expl );
+	}
+	else if ( gfx_style == gfxStyle_imp_fire )
+	{
+		cl_ati_t	*expl;
+
+		g_api.SND_AddJobByName( "sound.shot", SND_TYPE_NORMAL, 3, origin );
+		expl = CL_CreateExplosion( origin, explosionStyle_smoke1 );
+		U_ListInsertAtHead( &cl_ati_wakeup_list, expl );
+	}
 }
