@@ -521,9 +521,11 @@ int g_main( int argc, char* argv[] )
 	// add ./GAME and HOME/tgfkaa/GAME
 
 	IB_AddSource( ( SHP_GetVar( "game" ))->string, SOURCE_DISK );
+	IB_AddArchiveSources( ( SHP_GetVar( "game" ))->string );
 
 	strcpy( pgdir, SYS_GetPGDir( padir ) );
 	IB_AddSource( pgdir, SOURCE_DISK );
+	IB_AddArchiveSources( pgdir );
 
 
 	//

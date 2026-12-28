@@ -47,6 +47,7 @@ void IB_ShutDown( void );
 
 int IB_ProbeSource( char *name );
 void IB_AddSource( const char *name, int type );
+void IB_AddArchiveSources( const char *dir );
 
 ib_file_t *IB_Open( const char *name );
 ib_file_t *IB_OpenDiskFile( const char *name );

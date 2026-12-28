@@ -76,7 +76,9 @@
 //#include "shape_instance.h"
 //#include "tess_simple_face.h"
 
-#define MSEC_WF	( 20 ) // msecs of worldframe (50 Hz)
+#define TICK_HZ	( 60 ) // world frames (simulation ticks) per second
+#define GC_MAX_FRAME_MS	( 250 ) // clamp for a single loop iteration (alt-tab, debugger, loading)
+#define GC_MAX_WF_PER_LOOP	( 5 ) // max world frames caught up in one loop iteration
 #define GC_ISWORLDFRAME ( 1 )
 #define GC_ISRENDERFRAME ( 2 )
 
@@ -97,6 +99,8 @@ unsigned int	ms_win;
 unsigned int	ms_rfbegin = 0;
 unsigned int	ms_wfbegin = 0;
 int	ms_rfdelta = 0;	// time passed since last render frame
+static unsigned int	ms_wfaccum = 0;	// 1/1000 world frames accumulated; one tick = 1000 units (1000/TICK_HZ ms)
+static unsigned int	ms_lastloop = 0;	// timestamp of the previous loop iteration
 
 int	gc_ismenu = 0;
 int	gc_isshell = 0;
@@ -136,6 +140,7 @@ int	gc_localseconds;
 sh_var_t	*gc_mousescale;
 sh_var_t	*gc_invmouse;
 static sh_var_t	*gc_showfps;
+static sh_var_t	*gc_logtiming;
 
 gc_state_t	*gc_state;
 
@@ -183,7 +188,7 @@ int GC_CheckWFTimebase()
 	now = SYS_GetMsec();
 //	cprintf( "ms_frdelta: %d\n", ms_rfdelta );
 
-	if( now - ms_wfbegin > MSEC_WF )
+	if( now - ms_wfbegin > ( 1000 / TICK_HZ ) )
 	{
 //		cprintf( "left time: %d", 100 - ( now - ms_wfbegin ) );
 //		__named_message( "its time\n" );
@@ -1277,6 +1282,7 @@ void GC_MainLoop()
 	gc_invmouse = SHP_GetVar( "gc_invmouse" );
 	
 	gc_showfps = SHP_GetVar( "gc_showfps" );
+	gc_logtiming = SHP_GetVar( "gc_logtiming" );
 
 	var_dumpudp = SHP_GetVar( "gc_dumpudp" );
 
@@ -1297,6 +1303,8 @@ void GC_MainLoop()
 	ms_wfbegin = SYS_GetMsec();
 	ms_rfbegin = SYS_GetMsec();
 	ms_rfdelta = 0;
+	ms_wfaccum = 0;
+	ms_lastloop = ms_wfbegin;
 
 	gc_tps = 0;
 	gc_inmainloop = 1;
@@ -1314,9 +1322,25 @@ void GC_MainLoop()
 		static int	rfalltime = 0, rfnum = 0;
 		
 		int	now;
+		int	wf_ticks;
 
 		inactive = 1;
+		wf_ticks = 0;
 		now = SYS_GetMsec();
+
+		{
+			unsigned int	frame_ms = now - ms_lastloop;
+
+			ms_lastloop = now;
+			if( frame_ms > GC_MAX_FRAME_MS )
+			{
+				if( gc_logtiming->ivalue )
+					cprintf( "[gc] frame clamp: %u ms real, using %d ms\n", frame_ms, GC_MAX_FRAME_MS );
+				frame_ms = GC_MAX_FRAME_MS;
+			}
+			ms_wfaccum += frame_ms * TICK_HZ;
+			ms_rfdelta = (int)frame_ms; // time passed since last render frame
+		}
 
 		gc_state->time = now;
 
@@ -1419,13 +1443,13 @@ void GC_MainLoop()
 		GC_ClientInputUpdate();
 		
 
-		if( ( now - ms_wfbegin ) >= MSEC_WF )
+		while( ( ms_wfaccum >= 1000 ) && ( wf_ticks < GC_MAX_WF_PER_LOOP ) )
 		{
 			inactive = 0;
 			SND_Update();
 			gc_localworldframe++;
 
-			if( !(gc_localworldframe % (1000 / MSEC_WF)) )
+			if( !(gc_localworldframe % TICK_HZ) )
 				SHV_ScrollSOut();
 			
 			ms_wfbegin = SYS_GetMsec();
@@ -1442,32 +1466,41 @@ void GC_MainLoop()
 			rfnum = 0;
 			
 			wf_mdx = wf_mdy = 0;
+
+			ms_wfaccum -= 1000;
+			wf_ticks++;
+		}
+
+		if( gc_logtiming->ivalue && ( wf_ticks > 1 ) )
+			cprintf( "[gc] catch-up: %d world frames this iteration, %.1f ms left in accumulator\n", wf_ticks, (fp_t)ms_wfaccum / (fp_t)TICK_HZ );
+
+		if( wf_ticks >= GC_MAX_WF_PER_LOOP )
+		{
+			ms_wfaccum = 0; // drop the backlog instead of spiraling
+			if( gc_logtiming->ivalue )
+				cprintf( "[gc] backlog dropped: hit the %d world frames per iteration cap\n", GC_MAX_WF_PER_LOOP );
 		}
 
 		{
-			unsigned int	ms1, ms2;
-
 			inactive = 0;
-			ms1 = SYS_GetMsec();
-			ms_rfbegin = ms1;
+			ms_rfbegin = SYS_GetMsec();
 			GC_RunClientFrame();
 
-#if !defined(win32_x86)
-			{
-				struct timespec ts;
-				ts.tv_sec = 0;
-				ts.tv_nsec = 16666666; // 60fps according to google (and Wolfram Alpha ;-) ). Man, how times have changed ...
-				nanosleep( &ts, NULL );
-			}
-#else
-			Sleep( 16 );
-#endif
 			gc_tpf = count_be_num_tri;
 			tps += gc_tpf;
-			ms2 = SYS_GetMsec();
-			ms_rfdelta = ms2-ms1;
 			rfnum++;
 			rfalltime += ms_rfdelta;
+		}
+
+		{
+			static unsigned int	ms_lasttiminglog = 0;
+
+			if( gc_logtiming->ivalue && ( ( now - ms_lasttiminglog ) >= 1000 ) )
+			{
+				ms_lasttiminglog = now;
+				cprintf( "[gc] t=%d rfdelta=%dms accum=%.1fms alpha=%.2f wf_ticks=%d worldframe=%d renderframe=%d fps=%.1f\n",
+					now, ms_rfdelta, (fp_t)ms_wfaccum / (fp_t)TICK_HZ, (fp_t)ms_wfaccum / 1000.0f, wf_ticks, gc_localworldframe, gc_renderframe, gc_fpfps );
+			}
 		}
 
 		gc_ftimes[gc_renderframe&7] = ms_rfdelta;
@@ -1959,7 +1992,7 @@ void GC_DoRFDraw()
 	COUNT_RESET( count_be_num_tri );
 
 	{
-		int cursor_tick = gc_localworldframe / (100 / MSEC_WF);
+		int cursor_tick = gc_localworldframe / (TICK_HZ / 10);
 		gc_textcursor = ( (cursor_tick/4)&1 ) + 1;  // 1 or 2
 
 		gc_graphcursor = graphcursor[cursor_tick%4];

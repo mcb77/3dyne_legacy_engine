@@ -43,7 +43,7 @@
 #define SOURCE_DISK	( 1 )
 #define SOURCE_MEH   ( 2 )
 
-#define IB_MAX_SOURCES	( 16 )
+#define IB_MAX_SOURCES	( 256 )
 #define IB_MAX_PATH	( 256 )
 
 struct ib_file_s;
