@@ -37,6 +37,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #include "shock.h"
 #include "ca_service.h"
@@ -278,6 +279,32 @@ static void ib_init_file( ib_file_t *f, int source_type, const char *filename )
 }
 
 
+static int ib_path_is_file( const char *path )
+{
+	struct stat	st;
+
+	if( stat( path, &st ) != 0 )
+	{
+		return 0;
+	}
+
+	return S_ISREG( st.st_mode );
+}
+
+
+static int ib_path_is_dir( const char *path )
+{
+	struct stat	st;
+
+	if( stat( path, &st ) != 0 )
+	{
+		return 0;
+	}
+
+	return S_ISDIR( st.st_mode );
+}
+
+
 /*
   ====================
   IB_StartUp
@@ -384,6 +411,48 @@ void IB_AddSource( const char *name, int stype )
 	}
 
 	g_num_sources++;
+}
+
+
+/*
+  ====================
+  IB_AddArchiveSources
+
+  Scan dir for archXX.meh / archXX.dir (XX = 00-99) and mount them
+  in increasing order. Since IB_Open searches sources in reverse,
+  higher numbered archives override lower ones.
+  For each index, archXX.meh takes precedence over archXX.dir.
+  ====================
+*/
+void IB_AddArchiveSources( const char *dir )
+{
+	int		i;
+	char		path[IB_MAX_PATH];
+	char		name[32];
+
+	if( !g_started )
+	{
+		__error( "g_started == 0\n" );
+	}
+
+	for( i = 0; i < 100; i++ )
+	{
+		// archXX.meh takes precedence over archXX.dir
+		snprintf( name, sizeof( name ), "arch%02d.meh", i );
+		snprintf( path, sizeof( path ), "%s/%s", dir, name );
+		if( ib_path_is_file( path ))
+		{
+			IB_AddSource( path, SOURCE_MEH );
+			continue;
+		}
+
+		snprintf( name, sizeof( name ), "arch%02d.dir", i );
+		snprintf( path, sizeof( path ), "%s/%s", dir, name );
+		if( ib_path_is_dir( path ))
+		{
+			IB_AddSource( path, SOURCE_DISK );
+		}
+	}
 }
 
 
