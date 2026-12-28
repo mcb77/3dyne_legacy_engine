@@ -2299,12 +2299,30 @@ void GC_DoRFDraw()
 		for ( i = 0; i < gc_state->cl.di_rect_num; i++ )
 		{
 			di_rect_t	*rect;
-			res_gltex_cache_t	*cache;
-			int		texobj;
 			
 			rect = gc_state->cl.di_rects[i];
 			__chkptr( rect );
-			
+
+			if ( !rect->gltex )
+			{
+				glDisable( GL_TEXTURE_2D );
+				glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
+				glColor4ubv( rect->flat_color );
+
+				glBegin( GL_TRIANGLE_FAN );
+				glVertex2f( rect->x, rect->y );
+				glVertex2f( rect->x+rect->w, rect->y );
+				glVertex2f( rect->x+rect->w, rect->y+rect->h );
+				glVertex2f( rect->x, rect->y+rect->h );
+				glEnd();
+
+				glEnable( GL_TEXTURE_2D );
+				continue;
+			}
+
+			res_gltex_cache_t	*cache;
+			int		texobj;
+
 			cache = ( res_gltex_cache_t * ) rect->gltex->res_cache;
 			__chkptr( cache );
 			texobj = cache->texobj;

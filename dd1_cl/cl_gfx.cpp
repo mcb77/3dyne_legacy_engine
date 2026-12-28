@@ -182,4 +182,20 @@ void CL_CreateGfxFromEvent( byte_iter_t *bi )
 		expl = CL_CreateExplosion( origin, explosionStyle_smoke1 );
 		U_ListInsertAtHead( &cl_ati_wakeup_list, expl );
 	}
+	else if ( gfx_style == gfxStyle_hazard_lava )
+	{
+		cl_ati_t	*expl;
+
+		g_api.SND_AddJobByName( "sound.env.fire1", SND_TYPE_NORMAL, 3, origin );
+		expl = CL_CreateExplosion( origin, explosionStyle_smoke1 );
+		U_ListInsertAtHead( &cl_ati_wakeup_list, expl );
+	}
+	else if ( gfx_style == gfxStyle_hazard_slime )
+	{
+		cl_ati_t	*expl;
+
+		g_api.SND_AddJobByName( "sound.env.squall1", SND_TYPE_NORMAL, 3, origin );
+		expl = CL_CreateExplosion( origin, explosionStyle_stardust );
+		U_ListInsertAtHead( &cl_ati_wakeup_list, expl );
+	}
 }

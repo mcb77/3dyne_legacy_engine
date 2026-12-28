@@ -89,6 +89,10 @@ typedef struct at_player_s
 	bool_t		is_walking;	// if is_ground, the surface is not too steep
 	vec3d_t		ground_norm;	// normal of ground surface
 
+	hazardType	hazard_type;	// current liquid/hazard volume (lava/slime/water)
+	fp_t		hazard_drag;	// movement speed multiplier from material.hobj
+	msec_t		time_last_hazard_dmg;
+
 	vec3d_t		pos_move;	// position to move to after physic
 	
 	// 
@@ -140,6 +144,82 @@ typedef struct at_player_s
 
   ==================================================
 */
+static void PlayerEmitPickupGfx( vec3d_t origin, gfxStyle gfx );
+
+static void PlayerSampleHazard( at_player_t *player, g_hazard_info_t *out )
+{
+	vec3d_t		bb_min, bb_max;
+
+	Vec3dAdd( bb_min, player->pos_move, player->rel_min );
+	Vec3dAdd( bb_max, player->pos_move, player->rel_max );
+	g_api.Map_TestHazard( bb_min, bb_max, out );
+	player->hazard_type = out->type;
+	player->hazard_drag = out->drag;
+}
+
+static void PlayerApplyHazardDamage( at_player_t *player )
+{
+	g_hazard_info_t	hinfo;
+
+	PlayerSampleHazard( player, &hinfo );
+	if ( player->is_dead || hinfo.damage <= 0.0f )
+		return;
+
+	if ( player->time_last_hazard_dmg != 0 &&
+	     ( sv_time - player->time_last_hazard_dmg ) < (msec_t)hinfo.damage_interval )
+	{
+		return;
+	}
+
+	player->time_last_hazard_dmg = sv_time;
+
+	int hurt = (int)( hinfo.damage + 0.5f );
+	if ( hurt < 1 )
+		hurt = 1;
+
+	// Armor absorbs 40% of environmental hazard damage
+	if ( player->armor > 0 )
+	{
+		int saved = ( hurt * 2 ) / 5;
+		if ( saved > player->armor )
+			saved = player->armor;
+		player->armor -= saved;
+		hurt -= saved;
+		if ( hurt < 1 )
+			hurt = 1;
+	}
+
+	player->health -= hurt;
+	player->time_last_hurt = sv_time;
+
+	{
+		vec3d_t fx_pos;
+		Vec3dCopy( fx_pos, player->pos_move );
+		fx_pos[1] += player->rel_min[1] + 10.0f;
+		PlayerEmitPickupGfx( fx_pos,
+			( hinfo.type == hazardType_lava ) ? gfxStyle_hazard_lava : gfxStyle_hazard_slime );
+	}
+
+	// Small involuntary "hot-foot" hop in molten lava
+	if ( hinfo.type == hazardType_lava && player->velocity[1] < 95.0f )
+	{
+		player->velocity[1] = 95.0f;
+	}
+
+	if ( player->health <= 0 )
+	{
+		vec3d_t		rel_min = { -24, -24, -24 };
+		vec3d_t		rel_max = { 24, 24, 24 };
+
+		player->health = 0;
+		player->is_dead = true;
+		player->time_last_dead = sv_time;
+		Vec3dCopy( player->rel_min, rel_min );
+		Vec3dCopy( player->rel_max, rel_max );
+		L_MoveVolumeSetRelativeBoundBox( &player->move_vol, rel_min, rel_max );
+	}
+}
+
 static void PlayerCheckGround( at_player_t *player )
 {
 	vec3d_t		v;
@@ -389,7 +469,7 @@ static void PlayerWalkMove( at_player_t *player )
 		Vec3dScale( v, player->scale_forward, player->vec_forward );
 		Vec3dMA( v, player->scale_right, player->vec_right, v );
 
-		speed = Vec3dLen( v );
+		speed = Vec3dLen( v ) * player->hazard_drag;
 		Vec3dUnify( v );
 		PlayerAccelerate( player, v, speed, 640.0 );
 //	PlayerAccelerate( player, player->vec_forward, player->scale_forward*1.0, 640.0 );
@@ -570,6 +650,10 @@ void ModifyPlayer( at_player_t *player )
 	Vec3dCopy( player->pos_move, player->origin );
 	
 	PlayerCheckGround( player );
+	{
+		g_hazard_info_t hinfo;
+		PlayerSampleHazard( player, &hinfo );
+	}
 
 	if ( player->is_dead )
 	{
@@ -588,6 +672,7 @@ void ModifyPlayer( at_player_t *player )
 	}
 
 	PlayerCheckGround( player );
+	PlayerApplyHazardDamage( player );
 
 }
 
@@ -767,6 +852,9 @@ static void PlayerRespawn( at_player_t *player )
 	player->is_dead = false;
 	player->is_ground = false;
 	player->is_walking = false;
+	player->hazard_type = hazardType_none;
+	player->hazard_drag = 1.0f;
+	player->time_last_hazard_dmg = 0;
 	PlayerGetStartPlace( player );
 	Vec3dInit( player->velocity, 0, 0, 0 );
 	
@@ -1323,6 +1411,13 @@ static void PlayerCheckMove( at_player_t *player )
 	{
 		player->move = (playerMove)(player->move | playerMove_quad);
 	}
+
+	if ( player->hazard_type == hazardType_lava )
+		player->move = (playerMove)(player->move | playerMove_lava);
+	else if ( player->hazard_type == hazardType_slime )
+		player->move = (playerMove)(player->move | playerMove_slime);
+	else if ( player->hazard_type == hazardType_water )
+		player->move = (playerMove)(player->move | playerMove_water);
 }
 
 static void PlayerEmitPickupGfx( vec3d_t origin, gfxStyle gfx )

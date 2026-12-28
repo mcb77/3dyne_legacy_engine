@@ -160,4 +160,23 @@ typedef struct di_text_s
 	vec3d_t	color; // unused now.
 } di_text_t;
 
+typedef enum
+{
+	hazardType_none = 0,
+	hazardType_water,
+	hazardType_slime,
+	hazardType_lava,
+
+	hazardType_num
+} hazardType;
+
+typedef struct g_hazard_info_s
+{
+	hazardType	type;
+	fp_t		damage;
+	int		damage_interval;
+	fp_t		drag;
+	fp_t		surface_y;
+} g_hazard_info_t;
+
 #endif

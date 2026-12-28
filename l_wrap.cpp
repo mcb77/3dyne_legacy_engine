@@ -191,6 +191,11 @@ void GI_MapTraceLine( g_trace_t *tr, vec3d_t from, vec3d_t to )
 	G_TraceLine( gc_state->map.blockmap, tr, from, to );
 }
 
+void GI_MapTestHazard( vec3d_t min, vec3d_t max, g_hazard_info_t *out )
+{
+	G_TestHazard( &gc_state->map, min, max, out );
+}
+
 
 /*
   ==============================

@@ -134,6 +134,7 @@ typedef struct g_map_s
 	hmanager_t		*multilayerhm;
 
 	unsigned char		*glmesh;
+	void			*hazards;
 } g_map_t;
 
 typedef struct g_life_s

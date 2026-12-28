@@ -221,6 +221,41 @@ static const char * HUD_PickupMessage( int style )
 
 void HUD_PlayerDraw( hud_player_t *hud )
 {
+	// Full-screen translucent liquid/hazard tint behind HUD elements
+	if ( hud->hazard_flags & ( playerMove_lava | playerMove_slime | playerMove_water ) )
+	{
+		fp_t pulse = 0.85f + 0.15f * sinf( (fp_t)cl_time * 0.012f );
+
+		hud->di_tint.gltex = NULL;
+		hud->di_tint.x = 0.0f;
+		hud->di_tint.y = 0.0f;
+		hud->di_tint.w = 1.0f;
+		hud->di_tint.h = 1.0f;
+
+		if ( hud->hazard_flags & playerMove_lava )
+		{
+			hud->di_tint.flat_color[0] = 255;
+			hud->di_tint.flat_color[1] = 65;
+			hud->di_tint.flat_color[2] = 10;
+			hud->di_tint.flat_color[3] = (unsigned char)( 92.0f * pulse );
+		}
+		else if ( hud->hazard_flags & playerMove_slime )
+		{
+			hud->di_tint.flat_color[0] = 35;
+			hud->di_tint.flat_color[1] = 215;
+			hud->di_tint.flat_color[2] = 45;
+			hud->di_tint.flat_color[3] = (unsigned char)( 76.0f * pulse );
+		}
+		else
+		{
+			hud->di_tint.flat_color[0] = 30;
+			hud->di_tint.flat_color[1] = 110;
+			hud->di_tint.flat_color[2] = 220;
+			hud->di_tint.flat_color[3] = 48;
+		}
+		g_api.Draw_Rect( &hud->di_tint );
+	}
+
 	g_api.Draw_Rect( &hud->di_back );
 	HUD_DrawNumHealth( hud, hud->health );
 	g_api.Draw_Rect( &hud->di_crosshair );

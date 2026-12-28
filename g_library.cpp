@@ -67,6 +67,7 @@ void G_LibInit()
 	
 	g_api.Map_TraceBB = GI_MapTraceBB;
 	g_api.Map_TraceLine = GI_MapTraceLine;
+	g_api.Map_TestHazard = GI_MapTestHazard;
 	g_api.Map_SelectShapeIDsInBoundBox = GI_SelectShapesInBoundBox;
 	g_api.Map_SelectLightSourceWhereAnyLightID = GI_SelectLightSourceWhereAnyLightID;
 	g_api.Map_LightSourceUpdate = GI_LightSourceUpdate;

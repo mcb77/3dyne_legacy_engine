@@ -241,6 +241,9 @@ typedef enum
 	playerMove_weapon_shotgun = 128,
 	playerMove_weapon_chainsaw = 256,
 	playerMove_quad = 512,
+	playerMove_lava = 1024,
+	playerMove_slime = 2048,
+	playerMove_water = 4096,
 
 	playerMove_num
 } playerMove;
@@ -267,6 +270,8 @@ typedef enum
 	gfxStyle_monster_pain,
 	gfxStyle_monster_death,
 	gfxStyle_imp_fire,
+	gfxStyle_hazard_lava,
+	gfxStyle_hazard_slime,
 
 	gfxStyle_num
 } gfxStyle;

@@ -753,7 +753,8 @@ static void RunView( cl_ati_t *atif )
 		//
 
 		if ( view->ri_view.take_view )
-		{			
+		{
+			view->hud.hazard_flags = view->u_move & ( playerMove_lava | playerMove_slime | playerMove_water );
 			HUD_PlayerDraw( &view->hud );
 		}
 

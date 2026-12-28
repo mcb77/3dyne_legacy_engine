@@ -57,11 +57,13 @@ typedef struct hud_player_s
 	int	last_pickup_style;
 	int	pickup_seq;
 	msec_t	time_pickup;
+	int	hazard_flags;
 
 	bool_t	night_vision_goggle;
 	
 	// draw info
 	di_rect_t	di_rect;
+	di_rect_t	di_tint;
 
 	di_rect_t	di_health[4];
 	di_rect_t	di_face;

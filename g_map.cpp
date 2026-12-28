@@ -44,6 +44,7 @@
 #include "s_config.h"
 #include "s_mem.h"
 #include "g_blockmap.h"
+#include "r_fake/g_trace.h"
 /*
   ==============================
   G_NewState
@@ -268,6 +269,347 @@ void G_RejectMap( g_map_t *map )
 
 /*
   ==================================================
+  Material-driven hazard volumes (lava / slime / water)
+
+  ==================================================
+*/
+#define G_MAX_HAZARD_MATS	( 64 )
+#define G_MAX_HAZARD_VERTS	( 32 )
+#define G_MAX_HAZARD_ZONES	( 256 )
+
+typedef struct g_hazard_mat_s
+{
+	char		name[64];
+	hazardType	type;
+	fp_t		damage;
+	int		damage_interval;
+	fp_t		drag;
+} g_hazard_mat_t;
+
+typedef struct g_hazard_zone_s
+{
+	hazardType	type;
+	fp_t		damage;
+	int		damage_interval;
+	fp_t		drag;
+	fp_t		min_x, max_x;
+	fp_t		min_z, max_z;
+	fp_t		floor_y, top_y, surface_y;
+	int		num_verts;
+	fp_t		vx[G_MAX_HAZARD_VERTS];
+	fp_t		vz[G_MAX_HAZARD_VERTS];
+} g_hazard_zone_t;
+
+typedef struct g_hazard_table_s
+{
+	int		num_zones;
+	g_hazard_zone_t	zones[G_MAX_HAZARD_ZONES];
+} g_hazard_table_t;
+
+static bool_t PointInPolyXZ( fp_t px, fp_t pz, const g_hazard_zone_t *z )
+{
+	int i, j;
+	bool_t inside = false;
+
+	for ( i = 0, j = z->num_verts - 1; i < z->num_verts; j = i++ )
+	{
+		fp_t xi = z->vx[i], zi = z->vz[i];
+		fp_t xj = z->vx[j], zj = z->vz[j];
+
+		if ( ( ( zi > pz ) != ( zj > pz ) ) &&
+		     ( px < ( xj - xi ) * ( pz - zi ) / ( zj - zi ) + xi ) )
+		{
+			inside = inside ? false : true;
+		}
+	}
+	return inside;
+}
+
+void G_InitHazards( g_map_t *map )
+{
+	tokenstream_t		*ts;
+	hobj_t			*mat_root;
+	hobj_search_iterator_t	iter;
+	hobj_t			*obj;
+	g_hazard_mat_t		mats[G_MAX_HAZARD_MATS];
+	int			num_mats = 0;
+	g_hazard_table_t	*tbl;
+
+	G_CleanUpHazards( map );
+
+	if ( !map || !map->shapehm || !map->blockmap )
+		return;
+
+	ts = BeginTokenStream( "textures/material.hobj" );
+	if ( !ts )
+	{
+		__warning( "G_InitHazards: cannot open textures/material.hobj\n" );
+		return;
+	}
+	mat_root = ReadClass( ts );
+	EndTokenStream( ts );
+	if ( !mat_root )
+		return;
+
+	InitClassSearchIterator( &iter, mat_root, "material" );
+	for ( ; ( obj = SearchGetNextClass( &iter ) ) && num_mats < G_MAX_HAZARD_MATS; )
+	{
+		hpair_t		*p_haz = FindHPair( obj, "hazard" );
+		hpair_t		*p_dmg = FindHPair( obj, "damage" );
+		hpair_t		*p_int = FindHPair( obj, "damage_interval" );
+		hpair_t		*p_drg = FindHPair( obj, "drag" );
+		hazardType	htype = hazardType_none;
+		fp_t		dmg = 0.0f;
+		int		interval = 500;
+		fp_t		drag = 1.0f;
+
+		if ( p_haz )
+		{
+			if ( !strcmp( p_haz->value, "lava" ) )
+				htype = hazardType_lava;
+			else if ( !strcmp( p_haz->value, "slime" ) )
+				htype = hazardType_slime;
+			else if ( !strcmp( p_haz->value, "water" ) )
+				htype = hazardType_water;
+		}
+		if ( p_dmg )
+			HPairCastToFloat( &dmg, p_dmg );
+		if ( p_int )
+			HPairCastToInt( &interval, p_int );
+		if ( p_drg )
+			HPairCastToFloat( &drag, p_drg );
+
+		if ( htype == hazardType_none && dmg <= 0.0f )
+			continue;
+
+		strncpy( mats[num_mats].name, obj->name, sizeof( mats[num_mats].name ) - 1 );
+		mats[num_mats].name[sizeof( mats[num_mats].name ) - 1] = 0;
+		mats[num_mats].type = htype;
+		mats[num_mats].damage = dmg;
+		mats[num_mats].damage_interval = ( interval > 0 ) ? interval : 500;
+		mats[num_mats].drag = ( drag > 0.1f && drag <= 1.0f ) ? drag : 1.0f;
+		num_mats++;
+	}
+
+	DeepDestroyClass( mat_root );
+
+	if ( num_mats == 0 )
+		return;
+
+	tbl = NEWTYPE( g_hazard_table_t );
+
+	InitClassSearchIterator( &iter, HManagerGetRootClass( map->shapehm ), "shape" );
+	for ( ; ( obj = SearchGetNextClass( &iter ) ) && tbl->num_zones < G_MAX_HAZARD_ZONES; )
+	{
+		hpair_t		*p_mat;
+		hobj_t		*poly;
+		hpair_t		*p_num;
+		int		vnum, vi, mi;
+		g_hazard_mat_t	*m = NULL;
+		g_hazard_zone_t	*z;
+		fp_t		min_x, max_x, min_y, max_y, min_z, max_z;
+		fp_t		cx = 0.0f, cz = 0.0f, surface_y;
+		vec3d_t		from, to;
+		g_trace_t	tr;
+
+		p_mat = FindHPair( obj, "material" );
+		if ( !p_mat )
+			continue;
+
+		for ( mi = 0; mi < num_mats; mi++ )
+		{
+			if ( !strcmp( p_mat->value, mats[mi].name ) )
+			{
+				m = &mats[mi];
+				break;
+			}
+		}
+		if ( !m )
+			continue;
+
+		poly = FindClassType( obj, "polygon" );
+		if ( !poly )
+			continue;
+
+		p_num = FindHPair( poly, "num" );
+		if ( !p_num )
+			continue;
+		HPairCastToInt( &vnum, p_num );
+		if ( vnum < 3 )
+			continue;
+		if ( vnum > G_MAX_HAZARD_VERTS )
+			vnum = G_MAX_HAZARD_VERTS;
+
+		z = &tbl->zones[tbl->num_zones];
+		memset( z, 0, sizeof( *z ) );
+
+		min_x = min_y = min_z =  999999.0f;
+		max_x = max_y = max_z = -999999.0f;
+		z->num_verts = 0;
+
+		for ( vi = 0; vi < vnum; vi++ )
+		{
+			char	key[16];
+			hpair_t	*pv;
+			vec3d_t	v;
+
+			sprintf( key, "%d", vi );
+			pv = FindHPair( poly, key );
+			if ( !pv )
+				break;
+			HPairCastToVec3d( v, pv );
+
+			z->vx[z->num_verts] = v[0];
+			z->vz[z->num_verts] = v[2];
+			z->num_verts++;
+
+			if ( v[0] < min_x ) min_x = v[0];
+			if ( v[0] > max_x ) max_x = v[0];
+			if ( v[1] < min_y ) min_y = v[1];
+			if ( v[1] > max_y ) max_y = v[1];
+			if ( v[2] < min_z ) min_z = v[2];
+			if ( v[2] > max_z ) max_z = v[2];
+			cx += v[0];
+			cz += v[2];
+		}
+
+		if ( z->num_verts < 3 )
+			continue;
+
+		// Only horizontal liquid/hurtfloor surfaces
+		if ( ( max_y - min_y ) > 8.0f )
+			continue;
+
+		cx /= (fp_t)z->num_verts;
+		cz /= (fp_t)z->num_verts;
+		surface_y = 0.5f * ( min_y + max_y );
+
+		// Trace down from just below surface_y to find a sunken pit floor without
+		// accidentally starting inside a bridge hovering right above the liquid.
+		Vec3dInit( from, cx, surface_y - 2.0f, cz );
+		Vec3dInit( to,   cx, surface_y - 512.0f, cz );
+		memset( &tr, 0, sizeof( tr ) );
+		tr.surf_flags = 0xffffffff;
+		G_TraceLine( map->blockmap, &tr, from, to );
+
+		if ( tr.plane && tr.plane->norm[1] > 0.5f )
+		{
+			fp_t hit_y = ( surface_y - 2.0f ) - tr.nearest / tr.plane->norm[1];
+			// Sunken liquid pit (safe on bridges above surface_y)
+			z->floor_y = hit_y - 8.0f;
+			z->top_y = surface_y;
+		}
+		else
+		{
+			// Check if surface_y itself is a solid floor (Doom-style hurtfloor)
+			Vec3dInit( from, cx, surface_y + 4.0f, cz );
+			Vec3dInit( to,   cx, surface_y - 4.0f, cz );
+			memset( &tr, 0, sizeof( tr ) );
+			tr.surf_flags = 0xffffffff;
+			G_TraceLine( map->blockmap, &tr, from, to );
+			if ( tr.plane && tr.plane->norm[1] > 0.5f )
+			{
+				z->floor_y = surface_y - 16.0f;
+				z->top_y = surface_y + 6.0f;
+			}
+			else
+			{
+				z->floor_y = surface_y - 128.0f;
+				z->top_y = surface_y;
+			}
+		}
+
+		z->type = m->type;
+		z->damage = m->damage;
+		z->damage_interval = m->damage_interval;
+		z->drag = m->drag;
+		z->min_x = min_x;
+		z->max_x = max_x;
+		z->min_z = min_z;
+		z->max_z = max_z;
+		z->surface_y = surface_y;
+		tbl->num_zones++;
+	}
+
+	SHV_Printf( " ... %d hazard zones from textures/material.hobj\n", tbl->num_zones );
+	map->hazards = tbl;
+}
+
+void G_CleanUpHazards( g_map_t *map )
+{
+	if ( map && map->hazards )
+	{
+		FREE( map->hazards );
+		map->hazards = NULL;
+	}
+}
+
+void G_TestHazard( g_map_t *map, vec3d_t min, vec3d_t max, g_hazard_info_t *out )
+{
+	g_hazard_table_t	*tbl;
+	int			i;
+	fp_t			cx, cz;
+	fp_t			sx[5], sz[5];
+
+	memset( out, 0, sizeof( *out ) );
+	out->drag = 1.0f;
+
+	if ( !map || !map->hazards )
+		return;
+
+	tbl = (g_hazard_table_t *)map->hazards;
+	if ( tbl->num_zones <= 0 )
+		return;
+
+	cx = 0.5f * ( min[0] + max[0] );
+	cz = 0.5f * ( min[2] + max[2] );
+
+	// Center + 4 slightly inset footprint corners
+	sx[0] = cx;           sz[0] = cz;
+	sx[1] = min[0] + 4.0f; sz[1] = min[2] + 4.0f;
+	sx[2] = max[0] - 4.0f; sz[2] = min[2] + 4.0f;
+	sx[3] = max[0] - 4.0f; sz[3] = max[2] - 4.0f;
+	sx[4] = min[0] + 4.0f; sz[4] = max[2] - 4.0f;
+
+	for ( i = 0; i < tbl->num_zones; i++ )
+	{
+		const g_hazard_zone_t	*z = &tbl->zones[i];
+		int			p;
+		bool_t			hit = false;
+
+		if ( max[1] < z->floor_y || min[1] > z->top_y )
+			continue;
+		if ( max[0] < z->min_x || min[0] > z->max_x ||
+		     max[2] < z->min_z || min[2] > z->max_z )
+			continue;
+
+		for ( p = 0; p < 5; p++ )
+		{
+			if ( PointInPolyXZ( sx[p], sz[p], z ) )
+			{
+				hit = true;
+				break;
+			}
+		}
+		if ( !hit )
+			continue;
+
+		// Prefer deadliest overlapping hazard (lava > slime > water)
+		if ( out->type == hazardType_none ||
+		     z->damage > out->damage ||
+		     ( z->damage == out->damage && z->type > out->type ) )
+		{
+			out->type = z->type;
+			out->damage = z->damage;
+			out->damage_interval = z->damage_interval;
+			out->drag = z->drag;
+			out->surface_y = z->surface_y;
+		}
+	}
+}
+
+/*
+  ==================================================
   G_InitData
   
   ==================================================
@@ -276,6 +618,7 @@ void G_InitData( g_map_t *map )
 {
 	__named_message( " --- init game data of map ---\n" );
 	G_InitBlockmap( map );
+	G_InitHazards( map );
 }
 
 
@@ -289,6 +632,7 @@ void G_CleanUpData( g_map_t *map )
 {
 	__named_message( " --- clean up game data from map ---\n" );
 
+	G_CleanUpHazards( map );
 	G_CleanUpBlockmap( map->blockmap );
 	FREE( map->blockmap );
 }

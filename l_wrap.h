@@ -51,6 +51,7 @@ g_trace_t * GI_TraceBB( vec3d_t min, vec3d_t max, vec3d_t trymin, vec3d_t trymax
 
 void GI_MapTraceBB( g_trace_t *tr, vec3d_t min, vec3d_t max, vec3d_t trymin, vec3d_t trymax );
 void GI_MapTraceLine( g_trace_t *tr, vec3d_t from, vec3d_t to );
+void GI_MapTestHazard( vec3d_t min, vec3d_t max, g_hazard_info_t *out );
 
 void GI_SelectShapesInBoundBox( vec3d_t min, vec3d_t max, void (*action_func)(unique_t shape_id ) );
 lightsource_t * GI_SelectLightSourceWhereAnyLightID( unique_t id_any_light );

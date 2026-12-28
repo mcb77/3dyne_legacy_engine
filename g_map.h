@@ -47,6 +47,10 @@ void G_StateInit( g_state_t *st );
 g_map_t * G_CreateMap( void );
 void G_CleanUpMap( g_map_t *st );
 
+void G_InitHazards( g_map_t *map );
+void G_CleanUpHazards( g_map_t *map );
+void G_TestHazard( g_map_t *map, vec3d_t min, vec3d_t max, g_hazard_info_t *out );
+
 //g_map_t * G_SpawnMap( char *path );
 //void G_RejectMap( g_map_t *map );
 

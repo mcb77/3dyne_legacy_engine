@@ -84,6 +84,8 @@ typedef struct {
 
 	void (*Map_TraceLine)( g_trace_t *tr, vec3d_t from, vec3d_t to );
 
+	void (*Map_TestHazard)( vec3d_t min, vec3d_t max, g_hazard_info_t *out );
+
 // map database
 	void (*Map_SelectShapeIDsInBoundBox)( vec3d_t min, vec3d_t max, void (*select_func)( unique_t id_shape ) );
 

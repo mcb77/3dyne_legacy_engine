@@ -74,6 +74,7 @@ typedef struct at_monster_s
 	msec_t		time_next_steer;
 	msec_t		time_next_los;
 	msec_t		time_last_hurt;
+	msec_t		time_last_hazard_dmg;
 	bool_t		cached_los;
 	fp_t		steer_lon;
 
@@ -817,6 +818,53 @@ static void RunMonster( ati_t *atif, atiRun run )
 			MonsterMoveFlying( mon, fly_goal, want_speed );
 		else
 			MonsterMoveGrounded( mon, want_speed, move_lon );
+
+		// Environmental hazard check (lava / slime damages monsters knocked into pits)
+		if ( mon->ai_state != monAI_dead )
+		{
+			vec3d_t		bb_min, bb_max;
+			g_hazard_info_t	hinfo;
+
+			Vec3dAdd( bb_min, mon->pos_move, mon->rel_min );
+			Vec3dAdd( bb_max, mon->pos_move, mon->rel_max );
+			g_api.Map_TestHazard( bb_min, bb_max, &hinfo );
+
+			if ( hinfo.drag < 1.0f && !mon->flying )
+			{
+				mon->velocity[0] *= hinfo.drag;
+				mon->velocity[2] *= hinfo.drag;
+			}
+
+			if ( hinfo.damage > 0.0f &&
+			     ( mon->time_last_hazard_dmg == 0 ||
+			       ( sv_time - mon->time_last_hazard_dmg ) >= (msec_t)hinfo.damage_interval ) )
+			{
+				int hurt = (int)( hinfo.damage + 0.5f );
+				vec3d_t fx_pos;
+
+				mon->time_last_hazard_dmg = sv_time;
+				mon->time_last_hurt = sv_time;
+				mon->health -= hurt;
+
+				Vec3dCopy( fx_pos, mon->pos_move );
+				fx_pos[1] += mon->rel_min[1] + 10.0f;
+				MonsterEmitGfx( fx_pos,
+					( hinfo.type == hazardType_lava ) ? gfxStyle_hazard_lava : gfxStyle_hazard_slime );
+
+				if ( mon->health <= 0 )
+				{
+					mon->ai_state = monAI_dead;
+					mon->is_gibbed = false;
+					mon->health = 0;
+					if ( !mon->flying )
+					{
+						Vec3dInit( mon->rel_min, -22.0f, -24.0f, -22.0f );
+						Vec3dInit( mon->rel_max,  22.0f,  24.0f,  22.0f );
+					}
+					MonsterEmitGfx( mon->pos_move, gfxStyle_monster_death );
+				}
+			}
+		}
 
 		// Only living monsters occupy the collide map (corpses don't block shots)
 		if ( mon->ai_state != monAI_dead )
