@@ -52,7 +52,7 @@ typedef struct cl_at_player_s
 	vec3d_t		origin_next;
 	msec_t		time_next;
 
-	msec_t		time_rel;
+	fp_t		time_rel;	// ms since the current interpolation segment began
 	msec_t		duration;
 
 	// event from server
@@ -132,13 +132,15 @@ static void RunPlayer( cl_ati_t *atif )
 //	Vec3dPrint( player->origin_current );
 //	Vec3dPrint( player->origin_next );
 
-	if ( player->time_rel <= player->duration )
+	if ( player->duration > 0 )
 	{
 		fp_t		scale;
 		vec3d_t		delta;
 		vec3d_t		origin;
 
 		scale = (1.0*player->time_rel)/(1.0*player->duration);
+		if ( scale > 1.0 )
+			scale = 1.0; // hold at the latest snapshot until the next one arrives
 
 		Vec3dSub( delta, player->origin_next, player->origin_current );
 		Vec3dMA( origin, scale, delta, player->origin_current );
@@ -165,7 +167,7 @@ static void RunPlayer( cl_ati_t *atif )
 		g_api.Render_Sprite( &player->ri_sprite );
 	}
 
-	player->time_rel += cl_time_delta;
+	player->time_rel += cl_time_delta * 1000.0; // cl_time_delta is sec, time_rel is ms
 }
 
 /*

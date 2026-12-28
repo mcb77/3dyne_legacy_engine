@@ -76,7 +76,7 @@
 //#include "shape_instance.h"
 //#include "tess_simple_face.h"
 
-#define MSEC_WF	( 20 ) // msecs of worldframe (50 Hz)
+#define TICK_HZ	( 60 ) // world frames (simulation ticks) per second
 #define GC_MAX_FRAME_MS	( 250 ) // clamp for a single loop iteration (alt-tab, debugger, loading)
 #define GC_MAX_WF_PER_LOOP	( 5 ) // max world frames caught up in one loop iteration
 #define GC_ISWORLDFRAME ( 1 )
@@ -99,7 +99,7 @@ unsigned int	ms_win;
 unsigned int	ms_rfbegin = 0;
 unsigned int	ms_wfbegin = 0;
 int	ms_rfdelta = 0;	// time passed since last render frame
-static unsigned int	ms_wfaccum = 0;	// ms accumulated towards the next world frame
+static unsigned int	ms_wfaccum = 0;	// 1/1000 world frames accumulated; one tick = 1000 units (1000/TICK_HZ ms)
 static unsigned int	ms_lastloop = 0;	// timestamp of the previous loop iteration
 
 int	gc_ismenu = 0;
@@ -188,7 +188,7 @@ int GC_CheckWFTimebase()
 	now = SYS_GetMsec();
 //	cprintf( "ms_frdelta: %d\n", ms_rfdelta );
 
-	if( now - ms_wfbegin > MSEC_WF )
+	if( now - ms_wfbegin > ( 1000 / TICK_HZ ) )
 	{
 //		cprintf( "left time: %d", 100 - ( now - ms_wfbegin ) );
 //		__named_message( "its time\n" );
@@ -1338,7 +1338,7 @@ void GC_MainLoop()
 					cprintf( "[gc] frame clamp: %u ms real, using %d ms\n", frame_ms, GC_MAX_FRAME_MS );
 				frame_ms = GC_MAX_FRAME_MS;
 			}
-			ms_wfaccum += frame_ms;
+			ms_wfaccum += frame_ms * TICK_HZ;
 			ms_rfdelta = (int)frame_ms; // time passed since last render frame
 		}
 
@@ -1443,13 +1443,13 @@ void GC_MainLoop()
 		GC_ClientInputUpdate();
 		
 
-		while( ( ms_wfaccum >= MSEC_WF ) && ( wf_ticks < GC_MAX_WF_PER_LOOP ) )
+		while( ( ms_wfaccum >= 1000 ) && ( wf_ticks < GC_MAX_WF_PER_LOOP ) )
 		{
 			inactive = 0;
 			SND_Update();
 			gc_localworldframe++;
 
-			if( !(gc_localworldframe % (1000 / MSEC_WF)) )
+			if( !(gc_localworldframe % TICK_HZ) )
 				SHV_ScrollSOut();
 			
 			ms_wfbegin = SYS_GetMsec();
@@ -1467,12 +1467,12 @@ void GC_MainLoop()
 			
 			wf_mdx = wf_mdy = 0;
 
-			ms_wfaccum -= MSEC_WF;
+			ms_wfaccum -= 1000;
 			wf_ticks++;
 		}
 
 		if( gc_logtiming->ivalue && ( wf_ticks > 1 ) )
-			cprintf( "[gc] catch-up: %d world frames this iteration, %u ms left in accumulator\n", wf_ticks, ms_wfaccum );
+			cprintf( "[gc] catch-up: %d world frames this iteration, %.1f ms left in accumulator\n", wf_ticks, (fp_t)ms_wfaccum / (fp_t)TICK_HZ );
 
 		if( wf_ticks >= GC_MAX_WF_PER_LOOP )
 		{
@@ -1498,8 +1498,8 @@ void GC_MainLoop()
 			if( gc_logtiming->ivalue && ( ( now - ms_lasttiminglog ) >= 1000 ) )
 			{
 				ms_lasttiminglog = now;
-				cprintf( "[gc] t=%d rfdelta=%dms accum=%ums wf_ticks=%d worldframe=%d renderframe=%d fps=%.1f\n",
-					now, ms_rfdelta, ms_wfaccum, wf_ticks, gc_localworldframe, gc_renderframe, gc_fpfps );
+				cprintf( "[gc] t=%d rfdelta=%dms accum=%.1fms alpha=%.2f wf_ticks=%d worldframe=%d renderframe=%d fps=%.1f\n",
+					now, ms_rfdelta, (fp_t)ms_wfaccum / (fp_t)TICK_HZ, (fp_t)ms_wfaccum / 1000.0f, wf_ticks, gc_localworldframe, gc_renderframe, gc_fpfps );
 			}
 		}
 
@@ -1992,7 +1992,7 @@ void GC_DoRFDraw()
 	COUNT_RESET( count_be_num_tri );
 
 	{
-		int cursor_tick = gc_localworldframe / (100 / MSEC_WF);
+		int cursor_tick = gc_localworldframe / (TICK_HZ / 10);
 		gc_textcursor = ( (cursor_tick/4)&1 ) + 1;  // 1 or 2
 
 		gc_graphcursor = graphcursor[cursor_tick%4];
