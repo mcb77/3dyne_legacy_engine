@@ -152,5 +152,6 @@ GLint R_SetupTexture_TGA_RGBA8888_mipmap( ca_tga_t *tga );
 GLint R_SetupTexture_TGA_RGB888( ca_tga_t *tga );
 GLint R_SetupTexture_TGA_RGBA8888( ca_tga_t *tga );
 
+void *R_GetGLProcAddress( const char *name );
 
 #endif

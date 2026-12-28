@@ -90,9 +90,18 @@ typedef struct ri_sprite_s
 	g_resource_t		*gltex_res;	
 } ri_sprite_t;
 
+typedef enum
+{
+	haloStyle_flare = 0,	// 1-px occlusion-queried lens flare (screen-space, depth test off)
+	haloStyle_aura,		// depth-tested additive world-space glow (pickups/auras)
+
+	haloStyle_num
+} haloStyle;
+
 typedef struct ri_halo_s
 {
 	// render input
+	haloStyle		style;
 	vec3d_t			min, max;
 	vec3d_t			origin;
 	color_rgba_t		rgba;

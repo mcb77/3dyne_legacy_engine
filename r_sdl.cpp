@@ -201,6 +201,11 @@ void R_SwapBuffer( void )
 	}
 }
 
+void *R_GetGLProcAddress( const char *name )
+{
+	return SDL_GL_GetProcAddress( name );
+}
+
 void R_Hint( int hint )
 {
 	switch ( hint ) {

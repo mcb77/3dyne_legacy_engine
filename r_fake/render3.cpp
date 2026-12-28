@@ -1102,9 +1102,155 @@ void R_TestHalo( void )
 
 void R_DrawHaloSprite( g_resource_t *gltex, vec3d_t pos, fp_t width, fp_t height );
 
+#ifndef GL_SAMPLES_PASSED
+#define GL_SAMPLES_PASSED                 0x8914
+#endif
+#ifndef GL_QUERY_RESULT
+#define GL_QUERY_RESULT                   0x8866
+#endif
+#ifndef GL_QUERY_RESULT_AVAILABLE
+#define GL_QUERY_RESULT_AVAILABLE         0x8867
+#endif
+#ifndef APIENTRY
+#define APIENTRY
+#endif
+
+typedef void ( APIENTRY *pfn_glGenQueries_t )( GLsizei n, GLuint *ids );
+typedef void ( APIENTRY *pfn_glDeleteQueries_t )( GLsizei n, const GLuint *ids );
+typedef void ( APIENTRY *pfn_glBeginQuery_t )( GLenum target, GLuint id );
+typedef void ( APIENTRY *pfn_glEndQuery_t )( GLenum target );
+typedef void ( APIENTRY *pfn_glGetQueryObjectuiv_t )( GLuint id, GLenum pname, GLuint *params );
+
+static pfn_glGenQueries_t        halo_glGenQueries = NULL;
+static pfn_glDeleteQueries_t     halo_glDeleteQueries = NULL;
+static pfn_glBeginQuery_t        halo_glBeginQuery = NULL;
+static pfn_glEndQuery_t          halo_glEndQuery = NULL;
+static pfn_glGetQueryObjectuiv_t halo_glGetQueryObjectuiv = NULL;
+static int                       halo_oq_state = 0; // 0 = uninit, 1 = ready, -1 = unavailable
+
+#define HALO_OQ_MAX 512
+
+typedef struct halo_oq_slot_s
+{
+	const ri_halo_t	*key;
+	GLuint		query_id;
+	bool		pending;
+	bool		visible;
+	int		last_frame;
+} halo_oq_slot_t;
+
+static halo_oq_slot_t	halo_oq_slots[HALO_OQ_MAX];
+static int		halo_oq_count = 0;
+
+static void R_InitHaloQueries( void )
+{
+	if ( halo_oq_state != 0 )
+		return;
+
+	halo_glGenQueries = (pfn_glGenQueries_t)R_GetGLProcAddress( "glGenQueries" );
+	if ( !halo_glGenQueries )
+		halo_glGenQueries = (pfn_glGenQueries_t)R_GetGLProcAddress( "glGenQueriesARB" );
+
+	halo_glDeleteQueries = (pfn_glDeleteQueries_t)R_GetGLProcAddress( "glDeleteQueries" );
+	if ( !halo_glDeleteQueries )
+		halo_glDeleteQueries = (pfn_glDeleteQueries_t)R_GetGLProcAddress( "glDeleteQueriesARB" );
+
+	halo_glBeginQuery = (pfn_glBeginQuery_t)R_GetGLProcAddress( "glBeginQuery" );
+	if ( !halo_glBeginQuery )
+		halo_glBeginQuery = (pfn_glBeginQuery_t)R_GetGLProcAddress( "glBeginQueryARB" );
+
+	halo_glEndQuery = (pfn_glEndQuery_t)R_GetGLProcAddress( "glEndQuery" );
+	if ( !halo_glEndQuery )
+		halo_glEndQuery = (pfn_glEndQuery_t)R_GetGLProcAddress( "glEndQueryARB" );
+
+	halo_glGetQueryObjectuiv = (pfn_glGetQueryObjectuiv_t)R_GetGLProcAddress( "glGetQueryObjectuiv" );
+	if ( !halo_glGetQueryObjectuiv )
+		halo_glGetQueryObjectuiv = (pfn_glGetQueryObjectuiv_t)R_GetGLProcAddress( "glGetQueryObjectuivARB" );
+
+	if ( halo_glGenQueries && halo_glDeleteQueries && halo_glBeginQuery &&
+	     halo_glEndQuery && halo_glGetQueryObjectuiv )
+	{
+		halo_oq_state = 1;
+	}
+	else
+	{
+		halo_oq_state = -1;
+	}
+}
+
+void R_ResetHaloQueries( void )
+{
+	int i;
+	for ( i = 0; i < halo_oq_count; i++ )
+	{
+		halo_oq_slots[i].key = NULL;
+		halo_oq_slots[i].pending = false;
+		halo_oq_slots[i].visible = false;
+		halo_oq_slots[i].last_frame = -10;
+	}
+}
+
+static halo_oq_slot_t *HaloOQ_Acquire( const ri_halo_t *key )
+{
+	int i;
+	int free_idx = -1;
+	int lru_idx = -1;
+	int oldest_frame = r_frame_count;
+
+	for ( i = 0; i < halo_oq_count; i++ )
+	{
+		if ( halo_oq_slots[i].key == key )
+			return &halo_oq_slots[i];
+
+		if ( halo_oq_slots[i].key == NULL && free_idx < 0 )
+		{
+			free_idx = i;
+		}
+		else if ( halo_oq_slots[i].key != NULL && halo_oq_slots[i].last_frame < oldest_frame )
+		{
+			oldest_frame = halo_oq_slots[i].last_frame;
+			lru_idx = i;
+		}
+	}
+
+	if ( free_idx >= 0 )
+	{
+		halo_oq_slot_t *s = &halo_oq_slots[free_idx];
+		s->key = key;
+		s->pending = false;
+		s->visible = false;
+		s->last_frame = -10;
+		return s;
+	}
+
+	if ( halo_oq_count < HALO_OQ_MAX )
+	{
+		halo_oq_slot_t *s = &halo_oq_slots[halo_oq_count++];
+		memset( s, 0, sizeof( *s ) );
+		halo_glGenQueries( 1, &s->query_id );
+		s->key = key;
+		s->last_frame = -10;
+		return s;
+	}
+
+	if ( lru_idx >= 0 )
+	{
+		halo_oq_slot_t *s = &halo_oq_slots[lru_idx];
+		s->key = key;
+		s->pending = false;
+		s->visible = false;
+		s->last_frame = -10;
+		return s;
+	}
+
+	return NULL;
+}
+
 void R_RenderHalos( void )
 {
 	int		i;
+	int		flare_count = 0;
+	int		aura_count = 0;
 	ri_halo_t	*halo;
 	g_resource_t	*halo_res;
 	res_gltex_cache_t *cache;
@@ -1120,9 +1266,202 @@ void R_RenderHalos( void )
 	cache = ( res_gltex_cache_t * ) halo_res->res_cache;
 	texobj = cache->texobj;
 
-	// Use hardware depth testing (GL_GEQUAL, depth write off) instead of per-halo
-	// synchronous glReadPixels(GL_DEPTH_COMPONENT) stalls — 100x faster and works
-	// at any viewport resolution.
+	for ( i = 0; i < ri_halo_num; i++ )
+	{
+		if ( ri_halo_infos[i]->style == haloStyle_aura )
+			aura_count++;
+		else
+			flare_count++;
+	}
+
+	// Pass 1: Depth-tested world-space additive auras (haloStyle_aura).
+	// Perspective-scaled and per-pixel depth-tested so pickups/objects never
+	// self-occlude their glow and the aura wraps cleanly behind/around geometry.
+	if ( aura_count > 0 )
+	{
+		glEnable( GL_DEPTH_TEST );
+		glDepthFunc( GL_GEQUAL );
+		glDepthMask( GL_FALSE );
+		glPolygonMode( GL_FRONT_AND_BACK, GL_FILL );
+		glEnable( GL_TEXTURE_2D );
+		glEnable( GL_BLEND );
+		glBlendFunc( GL_SRC_ALPHA, GL_ONE );
+		glBindTexture( GL_TEXTURE_2D, texobj );
+
+		for ( i = 0; i < ri_halo_num; i++ )
+		{
+			vec3d_t		tmp;
+			vec4d_t		v;
+			fp_t		inv_w, xx, yy, hw, hh, z_w, z_depth;
+
+			halo = ri_halo_infos[i];
+			if ( halo->style != haloStyle_aura )
+				continue;
+
+			Vec3dScale( tmp, 1.0f / 16.0f, halo->origin );
+			CalcVertex( v, tmp );
+
+			if ( v[3] <= 1.0f )
+			{
+				halo->was_visible = false;
+				continue;
+			}
+
+			inv_w = 1.0f / v[3];
+			xx = v[0] * inv_w;
+			yy = v[1] * inv_w;
+			hw = halo->width * inv_w;
+			hh = halo->height * inv_w;
+
+			if ( xx + hw < -1.0f || xx - hw > 1.0f || yy + hh < -1.0f || yy - hh > 1.0f )
+			{
+				halo->was_visible = false;
+				continue;
+			}
+
+			// Pull depth test plane slightly toward camera (~10.5 world units) so the
+			// pickup/object doesn't cover its own aura core while walls/doors still clip it.
+			z_w = v[3] - 0.68f;
+			if ( z_w < 1.01f )
+				z_w = 1.01f;
+			z_depth = 1.0f / z_w;
+
+			halo->was_visible = true;
+			glColor4ubv( halo->rgba );
+			glBegin( GL_TRIANGLE_FAN );
+			glTexCoord2f( 0.0f, 0.0f );
+			glVertex3f( xx + hw, yy - hh, z_depth );
+			glTexCoord2f( 1.0f, 0.0f );
+			glVertex3f( xx - hw, yy - hh, z_depth );
+			glTexCoord2f( 1.0f, 1.0f );
+			glVertex3f( xx - hw, yy + hh, z_depth );
+			glTexCoord2f( 0.0f, 1.0f );
+			glVertex3f( xx + hw, yy + hh, z_depth );
+			glEnd();
+		}
+	}
+
+	if ( flare_count <= 0 )
+	{
+		glDepthMask( GL_TRUE );
+		return;
+	}
+
+	R_InitHaloQueries();
+
+	// Pass 2: Classic 1-pixel occlusion-queried lens flares (haloStyle_flare).
+	if ( halo_oq_state == 1 )
+	{
+		// Subpass 2a: Async 1-pixel hardware occlusion queries (GL_SAMPLES_PASSED).
+		// Preserves the original center-point halo occlusion & lens-flare bleed
+		// at any viewport resolution without synchronous glReadPixels stalls.
+		glEnable( GL_DEPTH_TEST );
+		glDepthFunc( GL_GEQUAL );
+		glDepthMask( GL_FALSE );
+		glColorMask( GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE );
+		glDisable( GL_TEXTURE_2D );
+		glDisable( GL_BLEND );
+		glDisable( GL_ALPHA_TEST );
+		glPointSize( 1.0f );
+
+		for ( i = 0; i < ri_halo_num; i++ )
+		{
+			vec3d_t		tmp;
+			vec4d_t		v;
+			fp_t		inv_w, xx, yy;
+			halo_oq_slot_t	*slot;
+
+			halo = ri_halo_infos[i];
+			if ( halo->style == haloStyle_aura )
+				continue;
+
+			slot = HaloOQ_Acquire( halo );
+			if ( !slot )
+			{
+				halo->was_visible = false;
+				continue;
+			}
+
+			// If this halo wasn't submitted recently, don't flash stale visibility.
+			if ( ( r_frame_count - slot->last_frame ) > 2 )
+				slot->visible = false;
+			slot->last_frame = r_frame_count;
+
+			// Non-blocking poll of the previous frame's query result.
+			if ( slot->pending )
+			{
+				GLuint avail = 0;
+				halo_glGetQueryObjectuiv( slot->query_id, GL_QUERY_RESULT_AVAILABLE, &avail );
+				if ( avail )
+				{
+					GLuint samples = 0;
+					halo_glGetQueryObjectuiv( slot->query_id, GL_QUERY_RESULT, &samples );
+					slot->visible = ( samples > 0 );
+					slot->pending = false;
+				}
+			}
+
+			Vec3dScale( tmp, 1.0f / 16.0f, halo->origin );
+			CalcVertex( v, tmp );
+
+			// v[3] <= 1.0f means behind/on the near plane (z_ndc = 1/v[3] >= 1.0).
+			if ( v[3] <= 1.0f )
+			{
+				slot->visible = false;
+				halo->was_visible = false;
+				continue;
+			}
+
+			inv_w = 1.0f / v[3];
+			xx = v[0] * inv_w;
+			yy = v[1] * inv_w;
+			if ( xx < -1.0f || xx > 1.0f || yy < -1.0f || yy > 1.0f )
+			{
+				slot->visible = false;
+				halo->was_visible = false;
+				continue;
+			}
+
+			if ( !slot->pending )
+			{
+				halo_glBeginQuery( GL_SAMPLES_PASSED, slot->query_id );
+				glBegin( GL_POINTS );
+				glVertex3f( xx, yy, inv_w );
+				glEnd();
+				halo_glEndQuery( GL_SAMPLES_PASSED );
+				slot->pending = true;
+			}
+
+			halo->was_visible = slot->visible ? true : false;
+		}
+
+		glColorMask( GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE );
+
+		// Subpass 2b: Render unoccluded flares with depth test OFF and additive blend.
+		glDisable( GL_DEPTH_TEST );
+		glDepthMask( GL_FALSE );
+		glPolygonMode( GL_FRONT_AND_BACK, GL_FILL );
+		glEnable( GL_TEXTURE_2D );
+		glEnable( GL_BLEND );
+		glBlendFunc( GL_SRC_ALPHA, GL_ONE );
+		glBindTexture( GL_TEXTURE_2D, texobj );
+
+		for ( i = 0; i < ri_halo_num; i++ )
+		{
+			halo = ri_halo_infos[i];
+			if ( halo->style == haloStyle_aura || !halo->was_visible )
+				continue;
+
+			glColor4ubv( halo->rgba );
+			R_DrawHaloSprite( halo_res, halo->origin, halo->width, halo->height );
+		}
+
+		glDepthMask( GL_TRUE );
+		glEnable( GL_DEPTH_TEST );
+		return;
+	}
+
+	// Fallback if OpenGL occlusion queries are unavailable: per-pixel depth-tested additive quads.
 	glEnable( GL_DEPTH_TEST );
 	glDepthFunc( GL_GEQUAL );
 	glDepthMask( GL_FALSE );
@@ -1139,6 +1478,8 @@ void R_RenderHalos( void )
 		fp_t		inv_w, xx, yy;
 
 		halo = ri_halo_infos[i];
+		if ( halo->style == haloStyle_aura )
+			continue;
 
 		Vec3dScale( tmp, 1.0f / 16.0f, halo->origin );
 		CalcVertex( v, tmp );

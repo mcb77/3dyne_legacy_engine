@@ -224,47 +224,47 @@ static void RunItem( cl_ati_t *atif )
 		Matrix3SetupRotate( item->ri_model.ref_axis, 0.0f, tilt, spin );
 		g_api.Render_Model( &item->ri_model );
 
-		// Subtle color-coded halo glow & dynamic floor light for hero pickups
+		// Subtle color-coded aura glow & dynamic floor light for hero pickups
 		{
 			unsigned char hr = 220, hg = 200, hb = 150;
 			fp_t lr = 0.0f, lg = 0.0f, lb = 0.0f, lval = 0.0f;
-			fp_t hscale = 0.18f;
+			fp_t hscale = 1.9f;
 
 			switch ( item->style )
 			{
 			case itemStyle_health:
 				hr = 255; hg = 90; hb = 90;
-				hscale = 0.16f;
+				hscale = 1.9f;
 				break;
 			case itemStyle_megahealth:
 				hr = 80; hg = 235; hb = 255;
-				hscale = 0.24f;
+				hscale = 2.4f;
 				break;
 			case itemStyle_armor:
 				hr = 65; hg = 235; hb = 110;
-				hscale = 0.20f;
+				hscale = 2.15f;
 				break;
 			case itemStyle_quad:
 				hr = 70; hg = 155; hb = 255;
 				lr = 0.20f; lg = 0.45f; lb = 1.0f;
 				lval = 125.0f + sinf( t * 6.5f + phase ) * 25.0f;
-				hscale = 0.28f;
+				hscale = 2.65f;
 				break;
 			case itemStyle_key_red:
 				hr = 255; hg = 55; hb = 55;
-				hscale = 0.20f;
+				hscale = 2.0f;
 				break;
 			case itemStyle_key_blue:
 				hr = 60; hg = 145; hb = 255;
-				hscale = 0.20f;
+				hscale = 2.0f;
 				break;
 			case itemStyle_key_yellow:
 				hr = 255; hg = 220; hb = 55;
-				hscale = 0.20f;
+				hscale = 2.0f;
 				break;
 			default:
 				hr = 255; hg = 195; hb = 110;
-				hscale = 0.15f;
+				hscale = 1.75f;
 				break;
 			}
 
@@ -274,11 +274,12 @@ static void RunItem( cl_ati_t *atif )
 			}
 			if ( item->ri_halo.gltex_res )
 			{
+				item->ri_halo.style = haloStyle_aura;
 				Vec3dCopy( item->ri_halo.origin, pos );
 				item->ri_halo.rgba[0] = hr;
 				item->ri_halo.rgba[1] = hg;
 				item->ri_halo.rgba[2] = hb;
-				item->ri_halo.rgba[3] = 200;
+				item->ri_halo.rgba[3] = 180;
 				item->ri_halo.width = hscale;
 				item->ri_halo.height = hscale * 1.33f;
 				item->ri_halo.rotate = spin * 20.0f;

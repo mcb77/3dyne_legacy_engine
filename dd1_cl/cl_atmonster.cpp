@@ -376,7 +376,11 @@ static void RunMonster( cl_ati_t *atif )
 					mon->ri_halo.gltex_res = g_api.GI_ResourceSearch( "gltex.fx.halo1" );
 				if ( mon->ri_halo.gltex_res )
 				{
+					fp_t fwd_x = sinf( mon->lon * D2R );
+					fp_t fwd_z = cosf( mon->lon * D2R );
 					Vec3dCopy( mon->ri_halo.origin, pos );
+					mon->ri_halo.origin[0] += fwd_x * 18.0f;
+					mon->ri_halo.origin[2] += fwd_z * 18.0f;
 					mon->ri_halo.rgba[0] = 255;
 					mon->ri_halo.rgba[1] = 175;
 					mon->ri_halo.rgba[2] = 45;
@@ -445,8 +449,12 @@ static void RunMonster( cl_ati_t *atif )
 			mon->ri_halo.gltex_res = g_api.GI_ResourceSearch( "gltex.fx.halo1" );
 		if ( mon->ri_halo.gltex_res )
 		{
+			fp_t fwd_x = sinf( mon->lon * D2R );
+			fp_t fwd_z = cosf( mon->lon * D2R );
 			Vec3dCopy( mon->ri_halo.origin, mon->origin );
-			mon->ri_halo.origin[1] -= 6.0f;
+			mon->ri_halo.origin[0] += fwd_x * 18.0f;
+			mon->ri_halo.origin[1] += 4.0f;
+			mon->ri_halo.origin[2] += fwd_z * 18.0f;
 			mon->ri_halo.rgba[0] = 255;
 			mon->ri_halo.rgba[1] = 110;
 			mon->ri_halo.rgba[2] = 40;

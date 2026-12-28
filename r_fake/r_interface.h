@@ -76,5 +76,6 @@ void R_CleanUpAllShapeControlJobs( void );
 void R_CleanUpAllShapes();
 void R_CleanUpAllShapeRefs();
 void R_RenderSkyBox();
+void R_ResetHaloQueries( void );
 
 #endif

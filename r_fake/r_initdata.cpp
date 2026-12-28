@@ -84,6 +84,8 @@ void R_CleanUpData( g_map_t *map )
 	{
 		FREE( r_portals[i].see_through );
 	}
+
+	R_ResetHaloQueries();
 }
 
 void R_InitGLResources( void )
