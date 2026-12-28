@@ -1,30 +1,30 @@
-/* 
+/*
  * 3dyne Legacy Engine GPL Source Code
- * 
+ *
  * Copyright (C) 1996-2012 Matthias C. Berger & Simon Berger.
- * 
+ *
  * This file is part of the 3dyne Legacy Engine GPL Source Code ("3dyne Legacy
  * Engine Source Code").
- *   
+ *
  * 3dyne Legacy Engine Source Code is free software: you can redistribute it
  * and/or modify it under the terms of the GNU General Public License as
  * published by the Free Software Foundation, either version 3 of the License,
  * or (at your option) any later version.
- * 
+ *
  * 3dyne Legacy Engine Source Code is distributed in the hope that it will be
  * useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General
  * Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License along with
  * 3dyne Legacy Engine Source Code.  If not, see
  * <http://www.gnu.org/licenses/>.
- * 
+ *
  * In addition, the 3dyne Legacy Engine Source Code is also subject to certain
  * additional terms. You should have received a copy of these additional terms
  * immediately following the terms and conditions of the GNU General Public
  * License which accompanied the 3dyne Legacy Engine Source Code.
- * 
+ *
  * Contributors:
  *     Matthias C. Berger (mcb77@gmx.de) - initial API and implementation
  *     Simon Berger (simberger@gmail.com) - initial API and implementation
@@ -32,637 +32,641 @@
 
 
 
-// ib_service.c
+// ib_service.cpp
 
-
-
-
-#include <fstream>
-#include <memory>
-#include <sstream>
-#include <algorithm>
-
-#include "minimal_external_hash.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include "shock.h"
+#include "ca_service.h"
 #include "ib_service.h"
-
-static ibase::service *g_service = 0;
-
-namespace ibase {
-    
-// class file {
-// public:
-//     virtual size_t get_size() = 0;
-//     virtual size_t get_pos() = 0;
-//     virtual void set_pos( size_t ) = 0;
-//     virtual size_t read( void *ptr, size_t bsize, size_t nb ) = 0;
-//     virtual int get_char() = 0;
-//     virtual int get_short() = 0;
-//     virtual int get_int() = 0;
-//     
-//     virtual ~file() {}
-//     
-// };
-
-class source {
-public:
-    virtual file *open( const char *filename ) = 0;
-    virtual ~source() {}
-};
+#include "meh_service.h"
 
 
+/*
+  ============================================================================
 
-namespace impl_iso_fstream {
-    
-    
-    class file : public ibase::file {
-    public:
-        file( const char *filename ) 
-        : is_(filename) 
-        {
-            
-        }
-        bool is_open() {
-            return is_.is_open();
-        }
-        virtual size_t get_size() {
-            std::streampos pos = is_.tellg();
-            is_.seekg(0, std::ios::end);
-            std::streampos size = is_.tellg();
-            is_.seekg(pos, std::ios::beg);
-            
-            return size;
-        }
-        virtual size_t get_pos() {
-            return is_.tellg();
-        }
-        virtual void set_pos( size_t pos ) {
-            is_.seekg( pos, std::ios::beg );
-        }
-        virtual size_t read( void *ptr, size_t bsize, size_t nb ) {
-            if( nb != 1 ) {
-                __error( "nb != 1 not supported" );
-            }
-            
-            return is_.readsome( (char*)ptr, bsize );
-            
-        }
-        virtual int get_char() {
-            return is_.get();
-        }
-        virtual int get_short() {
-            short s;
-            char *x = (char*)&s;
-            x[0] = get_char();
-            x[1] = get_char();
-            return s;
-        }
-        virtual int get_int() {
-            int i;
-            char *x = (char*)&i;
-            x[0] = get_char();
-            x[1] = get_char();
-            x[2] = get_char();
-            x[3] = get_char();
-            
-            return i;
-        }
-        
-        virtual const char *map() {
-            const size_t size = get_size();
-            map_emu_.resize( size );
-            set_pos(0);
-            read( &map_emu_.front(), size, 1 );
-            
-            return &map_emu_.front();
-        }
-        
-        virtual void unmap() {
-            map_emu_.resize(0);
-        }
-        
-        virtual ~file() {}
-    private:
-        std::ifstream is_;
-        std::vector<char> map_emu_;
-    };
-    
-    class source : public ibase::source {
-    public:
-        source( const char *path ) : path_(path) {}
-        
-        file *open( const char *filename ) {
-            std::stringstream ss;
-            
-            ss << path_;
-            ss << "/";
-            ss << filename;
-//            __named_message( "try open: %s\n", ss.str().c_str() );
-            
-            std::unique_ptr<impl_iso_fstream::file> fp( new impl_iso_fstream::file( ss.str().c_str() ));
-            if( fp->is_open() ) {
-                return fp.release();
-            } else {
-                return 0;
-            }
-        }
-    private:
-        std::string path_;
-    };
-    
-}
+					Input Base service
 
-namespace impl_meh {
-    
-    
-    class file : public ibase::file {
-    public:
-        file( const char *begin, const char *end ) 
-        : begin_(begin),
-        end_(end),
-        ptr_(begin)
-        {
-            
-        }
-        
-        virtual size_t get_size() {
-            
-            return std::distance(begin_,end_);
-        }
-        virtual size_t get_pos() {
-            return std::distance( begin_, ptr_ );
-        }
-        virtual void set_pos( size_t pos ) {
-            ptr_ = begin_ + pos;
-        }
-        virtual size_t read( void *ptr, size_t bsize, size_t nb ) {
-            if( nb != 1 ) {
-                __error( "nb != 1 not supported" );
-            }
-            
-            size_t left = std::distance( ptr_, end_ );
-            size_t to_read = std::min( bsize, left );
-            
-            std::copy( ptr_, ptr_ + to_read, (char*)ptr );
-            ptr_ += to_read;
-            
-            return to_read;
-        }
-        virtual int get_char() {
-            if( ptr_ >= end_ ) {
-                return -1;
-            } else {
-                return *(unsigned char *)(ptr_++);
-            }
-        }
-        virtual int get_short() {
-            short s;
-            char *x = (char*)&s;
-            x[0] = get_char();
-            x[1] = get_char();
-            return s;
-        }
-        virtual int get_int() {
-            int i;
-            char *x = (char*)&i;
-            x[0] = get_char();
-            x[1] = get_char();
-            x[2] = get_char();
-            x[3] = get_char();
-            
-            return i;
-        }
-        virtual const char *map() {
-            return begin_;
-        }
-        virtual void unmap() {
-            
-        }
-        
-        virtual ~file() {}
-    private:
-        const char *begin_;
-        const char *end_;
-        const char *ptr_;
-    };
-    
-    class source : public ibase::source {
-    public:
-        source( const char *filename ) : hash_(filename) {
-            
-        }
-        
-        
-        ibase::file *open( const char *filename ) {
-            std::stringstream ss;
-            size_t s = 0;
-            char *base = hash_.find(filename, s);
-            
-            if( base == 0 ) {
-                return 0;
-            } else {
-//                __named_message( "open: %s\n", filename );
-                return new impl_meh::file( base, base + s );
-            }
-        }
-    private:
-        meh::hash hash_;
-    };
-    
-} // namespace impl_meh
+  ============================================================================
+*/
 
+typedef struct {
+	int			type;
+	char			name[IB_MAX_PATH];
+	meh_context_t		meh_ctx;
+} ib_source_t;
 
-namespace impl_meh_nonmapped {
-    
-    
-    class file : public ibase::file {
-    public:
-        file( const meh::hash_nonmapped &hash, const char *meh_name, const char *entry_name ) 
-        : is_(meh_name)
-        {
-            assert( is_.good() );
-            
-//             __named_message( "try open: %s\n", entry_name );
-            size_ = hash.find( entry_name, is_ );
-            
-            assert( size_ != size_t(-1) );
-            
-            if( size_ == size_t(-1) ) {
-                is_.close();
-//                 std::cout << "not found: " << entry_name << "\n";
-            } else {
-            
-                base_offset = is_.tellg();
-                
-//                 __named_message( "found %s at %x\n", entry_name, base_offset );
-            }
-            
-        }
-        bool is_open() {
-            return is_.is_open();
-        }
-        virtual size_t get_size() {
-            return size_;
-        }
-        virtual size_t get_pos() {
-            return is_.tellg() - base_offset;
-        }
-        virtual void set_pos( size_t pos ) {
-            is_.seekg( base_offset + pos, std::ios::beg );
-        }
-        virtual size_t read( void *ptr, size_t bsize, size_t nb ) {
-            if( nb != 1 ) {
-                __error( "nb != 1 not supported" );
-            }
-            
-            return is_.readsome( (char*)ptr, bsize );
-            
-        }
-        virtual int get_char() {
-            return is_.get();
-        }
-        virtual int get_short() {
-            short s;
-            char *x = (char*)&s;
-            x[0] = get_char();
-            x[1] = get_char();
-            return s;
-        }
-        virtual int get_int() {
-            int i;
-            char *x = (char*)&i;
-            x[0] = get_char();
-            x[1] = get_char();
-            x[2] = get_char();
-            x[3] = get_char();
-            
-            return i;
-        }
-        
-        virtual const char *map() {
-            const size_t size = get_size();
-            map_emu_.resize( size );
-            set_pos(0);
-            read( &map_emu_.front(), size, 1 );
-            
-            return &map_emu_.front();
-        }
-        
-        virtual void unmap() {
-            map_emu_.resize(0);
-        }
-        
-        virtual ~file() {}
-    private:
-        std::ifstream is_;
-        off_t base_offset;
-        size_t size_;
-        std::vector<char> map_emu_;
-    };
-    
-    class source : public ibase::source {
-    public:
-        source( const char *meh_filename ) : meh_filename_(meh_filename), 
-        meh_is_(meh_filename_.c_str()),
-        hash_( meh_is_ ) {}
-        
-        file *open( const char *filename ) {
-            std::stringstream ss;
-            
-            std::unique_ptr<impl_meh_nonmapped::file> fp( new impl_meh_nonmapped::file( hash_, meh_filename_.c_str(), filename ));
-            if( fp->is_open() ) {
-                return fp.release();
-            } else {
-                return 0;
-            }
-        }
-    private:
-        std::string meh_filename_;
-        std::ifstream meh_is_; // only necessary for calling the hash_nonmapped constructor...
-        meh::hash_nonmapped hash_;
-    };
-    
-}
+static ib_source_t	g_sources[IB_MAX_SOURCES];
+static int		g_num_sources = 0;
+static int		g_started = 0;
+static FILE		*g_log = NULL;
+static char		g_lastname[IB_MAX_PATH];
 
-service::service() {
-    if(true) {
-        logs_.open( "ib_log.txt" );
-    }
-    
-}
-void service::add_source ( const char* name, int stype )
-{
-    if( logs_.is_open() ) {
-        logs_ << "add source " << sources_.size() << " type " << stype << " name " << name << "\n";
-    }
-    
-    switch ( stype ) {
-    case SOURCE_DISK:
-        sources_.push_back ( new impl_iso_fstream::source ( name ) );
-        break;
+int	ib_lastaction = 0;
+int	 sc_readbytes = 0;
 
-    case SOURCE_MEH:
-        if( !false ) {
-            __named_message ( "add meh source: %s\n", name );
-            sources_.push_back ( new impl_meh::source ( name ) );
-        } else {
-            __named_message ( "add nonmapped meh source: %s\n", name );
-            sources_.push_back ( new impl_meh_nonmapped::source ( name ) );
-        }
-        break;
-
-    default:
-        __error ( "type not implemented: %d\n", stype );
-        break;
-    }
-}
-file* service::open ( const char* name )
-{
-    if( name[0] == '/' && name[1] != 0 ) {
-        __warning( "remove trailing / in %s\n", name );
-        ++name;
-        
-    }
-    
-    for ( std::vector<source *>::reverse_iterator it = sources_.rbegin(); it != sources_.rend(); ++it ) {
-        file *f = ( *it )->open ( name );
-
-        if ( f != 0 ) {
-            if( logs_.is_open() ) {
-                
-                logs_ << "open from " << (sources_.size() - std::distance( sources_.rbegin(), it ) - 1) << " " << name << "\n";
-            }
-            
-            last_name_ = name;
-            return f;
-        }
-    }
-
-    return 0;
-}
-const char* service::last_name_cstr()
-{
-    return last_name_.c_str();
-}
-service& service::get_singleton()
-{
-    if( g_service == 0 ) {
-        __error( "global ibase::service instance not initialized\n" );
-    }
-    
-    return *g_service;
-}
-
-service::~service() {
-    std::for_each( sources_.begin(), sources_.end(), deleter<ibase::source>() );
-}
-
-// class service {
-// public:
-//     void add_source( const char *name, int stype ) {
-//         switch( stype )
-//         {
-//             case SOURCE_DISK:
-//                 sources_.push_back( new impl_iso_fstream::source( name ) );
-//                 break;
-//                 
-//             case SOURCE_MEH:
-//                 __named_message( "add meh source: %s\n", name );
-//                 sources_.push_back( new impl_meh::source( name ) );
-//                 break;
-//                 
-//             default:
-//                 __error( "type not implemented: %d\n", stype );
-//                 break;
-//         }
-//     }
-// 
-//     file* open( const char *name ) {
-//         for( std::vector<source *>::reverse_iterator it = sources_.rbegin(); it != sources_.rend(); ++it ) {
-//             file *f = (*it)->open( name );
-//             
-//             if( f != 0 ) {
-//                 last_name_ = name;
-//                 return f;
-//             }
-//         }
-//         
-//         return 0;
-//     }
-//     
-//     const char *last_name_cstr() {
-//         return last_name_.c_str();
-//     }
-//     
-// private:
-//     std::vector<source *> sources_;
-//     std::string last_name_;
-// };
-
-
-}
-
-
-// legacy interface
-// funny ansi-c fact: the wrapper boilerplate code is longer than the actual c++ implementation. 
-
-int ib_lastaction = 0;
-
-int sc_readbytes = 0;
 extern int gc_renderframe;
 
-void IB_StartUp() {
-    if( g_service != 0 ) {
-        __error( "g_service != 0\n" );
-    }
-    
-    g_service = new ibase::service();
-}
 
+/*
+  ============================================================================
 
-void IB_ShutDown()
+					Disk backend
+
+  ============================================================================
+*/
+
+static unsigned int ib_disk_GetSize( ib_file_t *self )
 {
-    if( g_service != 0 ) {
-        delete g_service;
-        g_service = 0;
-    }
+	long	pos;
+	long			size;
+
+	pos = ftell( self->priv.disk.h );
+	fseek( self->priv.disk.h, 0, SEEK_END );
+	size = ftell( self->priv.disk.h );
+	fseek( self->priv.disk.h, pos, SEEK_SET );
+
+	return (unsigned int)size;
 }
 
-
-void IB_AddSource( const char *path, int stype ) {
-    if( g_service == 0 ) {
-        __error( "g_service == 0\n" );
-    }
-    __named_message( "add source: %s\n", path );
-    g_service->add_source(path, stype);
-}
-
-
-ib_file_t *IB_Open( const char *name ) {
-    if( g_service == 0 ) {
-        __error( "g_service == 0\n" );
-    }
-    
-    
-    ibase::file *f = g_service->open( name );
-    if( f != 0 ) {
-        ib_file_t *wrap_f = new ib_file_t;
-        wrap_f->f_ = f;
-        
-        ib_lastaction = gc_renderframe;
-        return wrap_f;
-    } else {
-        return 0;
-    }
-}
-
-ib_file_t *IB_OpenDiskFile( const char *name ) {
-    std::unique_ptr<ibase::impl_iso_fstream::file> f( new ibase::impl_iso_fstream::file( name ));
-    
-    
-    if( f->is_open() ) {
-        ib_file_t *wrap_f = new ib_file_t;
-        wrap_f->f_ = f.release();
-        return wrap_f;
-    } else {
-        return 0;
-    }
-}
-
-
-void IB_DumpLastSar ( const char* outdir )
+static unsigned int ib_disk_GetPos( ib_file_t *self )
 {
-    __warning( "out of order. doing nothing.\n" );
+	return (unsigned int)ftell( self->priv.disk.h );
+}
+
+static void ib_disk_SetPos( ib_file_t *self, unsigned int pos )
+{
+	fseek( self->priv.disk.h, (long)pos, SEEK_SET );
+}
+
+static unsigned int ib_disk_Read( void *buf, unsigned int size, unsigned int blocks, ib_file_t *self )
+{
+	if( blocks != 1 )
+	{
+		__error( "nb != 1 not supported\n" );
+	}
+
+	return (unsigned int)fread( buf, 1, size, self->priv.disk.h );
+}
+
+static int ib_disk_GetChar( ib_file_t *self )
+{
+	return fgetc( self->priv.disk.h );
+}
+
+static short ib_disk_GetShort( ib_file_t *self )
+{
+	short		s;
+	char		*x;
+
+	x = (char *)&s;
+	x[0] = (char)ib_disk_GetChar( self );
+	x[1] = (char)ib_disk_GetChar( self );
+
+	return s;
+}
+
+static int ib_disk_GetInt( ib_file_t *self )
+{
+	int		i;
+	char		*x;
+
+	x = (char *)&i;
+	x[0] = (char)ib_disk_GetChar( self );
+	x[1] = (char)ib_disk_GetChar( self );
+	x[2] = (char)ib_disk_GetChar( self );
+	x[3] = (char)ib_disk_GetChar( self );
+
+	return i;
+}
+
+static void ib_disk_Close( ib_file_t *self )
+{
+	if( self->priv.disk.h )
+	{
+		fclose( self->priv.disk.h );
+		self->priv.disk.h = NULL;
+	}
 }
 
 
-void IB_Close( ib_file_t *file ) {
-    __chkptr( file );
-    __chkptr( file->f_ );
- 
-    delete file->f_;
-    delete file;
+/*
+  ============================================================================
+
+					MEH backend
+
+  ============================================================================
+*/
+
+static unsigned int ib_meh_GetSize( ib_file_t *self )
+{
+	return self->priv.meh.size;
 }
 
-void IB_SetPos( ib_file_t *file, unsigned int pos ) {
-    __chkptr( file );
-    __chkptr( file->f_ );
-    file->f_->set_pos( pos );
+static unsigned int ib_meh_GetPos( ib_file_t *self )
+{
+	return (unsigned int)(ftell( self->priv.meh.h ) - self->priv.meh.base_offset);
 }
 
-unsigned int IB_GetPos( ib_file_t *file ) {
-    __chkptr( file );
-    __chkptr( file->f_ );
-    return file->f_->get_pos(); // TODO: add 32bit range check
+static void ib_meh_SetPos( ib_file_t *self, unsigned int pos )
+{
+	fseek( self->priv.meh.h, self->priv.meh.base_offset + (long)pos, SEEK_SET );
+}
+
+static unsigned int ib_meh_Read( void *buf, unsigned int size, unsigned int blocks, ib_file_t *self )
+{
+	unsigned int	left;
+	unsigned int	to_read;
+
+	if( blocks != 1 )
+	{
+		__error( "nb != 1 not supported\n" );
+	}
+
+	left = self->priv.meh.size - ib_meh_GetPos( self );
+	to_read = (size < left) ? size : left;
+
+	return (unsigned int)fread( buf, 1, to_read, self->priv.meh.h );
+}
+
+static int ib_meh_GetChar( ib_file_t *self )
+{
+	if( ib_meh_GetPos( self ) >= self->priv.meh.size )
+	{
+		return -1;
+	}
+
+	return fgetc( self->priv.meh.h );
+}
+
+static short ib_meh_GetShort( ib_file_t *self )
+{
+	short		s;
+	char		*x;
+
+	x = (char *)&s;
+	x[0] = (char)ib_meh_GetChar( self );
+	x[1] = (char)ib_meh_GetChar( self );
+
+	return s;
+}
+
+static int ib_meh_GetInt( ib_file_t *self )
+{
+	int		i;
+	char		*x;
+
+	x = (char *)&i;
+	x[0] = (char)ib_meh_GetChar( self );
+	x[1] = (char)ib_meh_GetChar( self );
+	x[2] = (char)ib_meh_GetChar( self );
+	x[3] = (char)ib_meh_GetChar( self );
+
+	return i;
+}
+
+static void ib_meh_Close( ib_file_t *self )
+{
+	if( self->priv.meh.h )
+	{
+		fclose( self->priv.meh.h );
+		self->priv.meh.h = NULL;
+	}
 }
 
 
-unsigned int IB_GetSize( ib_file_t *file ) {
-    __chkptr( file );
-    __chkptr( file->f_ );
-    return file->f_->get_size(); // TODO: add 32bit range check
+/*
+  ============================================================================
+
+					Helpers
+
+  ============================================================================
+*/
+
+static void ib_init_file( ib_file_t *f, int source_type, const char *filename )
+{
+	memset( f, 0, sizeof( ib_file_t ));
+
+	f->source_type = source_type;
+	strncpy( f->filename, filename, IB_MAX_PATH - 1 );
+	f->filename[IB_MAX_PATH - 1] = 0;
+
+	if( source_type == SOURCE_MEH )
+	{
+		f->GetSize	= ib_meh_GetSize;
+		f->GetPos	= ib_meh_GetPos;
+		f->SetPos	= ib_meh_SetPos;
+		f->Read		= ib_meh_Read;
+		f->GetChar	= ib_meh_GetChar;
+		f->GetShort	= ib_meh_GetShort;
+		f->GetInt	= ib_meh_GetInt;
+		f->Close	= ib_meh_Close;
+	}
+	else
+	{
+		f->GetSize	= ib_disk_GetSize;
+		f->GetPos	= ib_disk_GetPos;
+		f->SetPos	= ib_disk_SetPos;
+		f->Read		= ib_disk_Read;
+		f->GetChar	= ib_disk_GetChar;
+		f->GetShort	= ib_disk_GetShort;
+		f->GetInt	= ib_disk_GetInt;
+		f->Close	= ib_disk_Close;
+	}
 }
 
-unsigned int IB_Read( void *buf, unsigned int size, unsigned int blocks, ib_file_t *file ) {
-    __chkptr( file );
-    __chkptr( file->f_ );
 
-    sc_readbytes += size;
-    return file->f_->read( buf, size, blocks );
+/*
+  ====================
+  IB_StartUp
+  ====================
+*/
+void IB_StartUp( void )
+{
+	if( g_started )
+	{
+		__error( "g_started != 0\n" );
+	}
+
+	g_num_sources = 0;
+	g_lastname[0] = 0;
+
+	g_log = fopen( "ib_log.txt", "w" );
+
+	g_started = 1;
 }
 
 
-int IB_GetChar( ib_file_t *file ) {
-    __chkptr( file );
-    __chkptr( file->f_ );
-    
-    int c = file->f_->get_char();
-    
-//     __named_message( "getc: %d\n", c );
-    return c;
-//     return file->f_->get_char();
+/*
+  ====================
+  IB_ShutDown
+  ====================
+*/
+void IB_ShutDown( void )
+{
+	int		i;
+
+	if( !g_started )
+	{
+		__warning( "trying to shutdown IB without startup.\n" );
+	}
+
+	for( i = 0; i < g_num_sources; i++ )
+	{
+		if( g_sources[i].type == SOURCE_MEH )
+		{
+			MEH_CloseContext( &g_sources[i].meh_ctx );
+		}
+	}
+
+	g_num_sources = 0;
+
+	if( g_log )
+	{
+		fclose( g_log );
+		g_log = NULL;
+	}
+
+	g_started = 0;
 }
 
 
-short IB_GetShort( ib_file_t *file ) {
-    __chkptr( file );
-    __chkptr( file->f_ );
-    return file->f_->get_short();
+/*
+  ====================
+  IB_AddSource
+  ====================
+*/
+void IB_AddSource( const char *name, int stype )
+{
+	ib_source_t	*src;
+
+	if( !g_started )
+	{
+		__error( "g_started == 0\n" );
+	}
+
+	if( g_num_sources >= IB_MAX_SOURCES )
+	{
+		__error( "too many sources (max %d)\n", IB_MAX_SOURCES );
+	}
+
+	__named_message( "add source: %s\n", name );
+
+	src = &g_sources[g_num_sources];
+	memset( src, 0, sizeof( ib_source_t ));
+
+	src->type = stype;
+	strncpy( src->name, name, IB_MAX_PATH - 1 );
+	src->name[IB_MAX_PATH - 1] = 0;
+
+	switch( stype )
+	{
+		case SOURCE_DISK:
+			break;
+
+		case SOURCE_MEH:
+			if( !MEH_OpenContext( &src->meh_ctx, name ))
+			{
+				__error( "can't open meh source: %s\n", name );
+			}
+			break;
+
+		default:
+			__error( "type not implemented: %d\n", stype );
+			break;
+	}
+
+	if( g_log )
+	{
+		fprintf( g_log, "add source %d type %d name %s\n", g_num_sources, stype, name );
+	}
+
+	g_num_sources++;
 }
 
-int IB_GetInt( ib_file_t *file ) {
-    __chkptr( file );
-    __chkptr( file->f_ );
-    return file->f_->get_int();
+
+/*
+  ====================
+  IB_Open
+
+  Iterate sources in reverse order (last added has highest priority).
+  ====================
+*/
+ib_file_t *IB_Open( const char *name )
+{
+	int		i;
+	ib_source_t	*src;
+	ib_file_t	*f;
+	char		path[IB_MAX_PATH * 2];
+	long		data_offset;
+	unsigned int	data_size;
+	FILE		*fp;
+
+	if( !g_started )
+	{
+		__error( "g_started == 0\n" );
+	}
+
+	// strip leading '/'
+	if( name[0] == '/' && name[1] != 0 )
+	{
+		__warning( "remove trailing / in %s\n", name );
+		name++;
+	}
+
+	for( i = g_num_sources - 1; i >= 0; i-- )
+	{
+		src = &g_sources[i];
+
+		if( src->type == SOURCE_DISK )
+		{
+			snprintf( path, sizeof( path ), "%s/%s", src->name, name );
+
+			fp = fopen( path, "rb" );
+			if( !fp )
+			{
+				continue;
+			}
+
+			f = (ib_file_t *)MM_Malloc( sizeof( ib_file_t ));
+			ib_init_file( f, SOURCE_DISK, name );
+			f->priv.disk.h = fp;
+
+			if( g_log )
+			{
+				fprintf( g_log, "open from %d %s\n", i, name );
+			}
+
+			strncpy( g_lastname, name, IB_MAX_PATH - 1 );
+			g_lastname[IB_MAX_PATH - 1] = 0;
+
+			ib_lastaction = gc_renderframe;
+			return f;
+		}
+		else if( src->type == SOURCE_MEH )
+		{
+			if( !MEH_Find( &src->meh_ctx, name, &data_offset, &data_size ))
+			{
+				continue;
+			}
+
+			// open a new FILE* on the same .meh file, seek to data
+			fp = fopen( src->name, "rb" );
+			if( !fp )
+			{
+				continue;
+			}
+
+			fseek( fp, data_offset, SEEK_SET );
+
+			f = (ib_file_t *)MM_Malloc( sizeof( ib_file_t ));
+			ib_init_file( f, SOURCE_MEH, name );
+			f->priv.meh.h = fp;
+			f->priv.meh.base_offset = data_offset;
+			f->priv.meh.size = data_size;
+
+			if( g_log )
+			{
+				fprintf( g_log, "open from %d %s\n", i, name );
+			}
+
+			strncpy( g_lastname, name, IB_MAX_PATH - 1 );
+			g_lastname[IB_MAX_PATH - 1] = 0;
+
+			ib_lastaction = gc_renderframe;
+			return f;
+		}
+	}
+
+	return NULL;
 }
 
+
+/*
+  ====================
+  IB_OpenDiskFile
+
+  Open a raw disk file, bypassing the source list.
+  ====================
+*/
+ib_file_t *IB_OpenDiskFile( const char *name )
+{
+	FILE		*fp;
+	ib_file_t	*f;
+
+	fp = fopen( name, "rb" );
+	if( !fp )
+	{
+		return NULL;
+	}
+
+	f = (ib_file_t *)MM_Malloc( sizeof( ib_file_t ));
+	ib_init_file( f, SOURCE_DISK, name );
+	f->priv.disk.h = fp;
+
+	return f;
+}
+
+
+/*
+  ====================
+  IB_DumpLastSar
+  ====================
+*/
+void IB_DumpLastSar( const char *outdir )
+{
+	__warning( "out of order. doing nothing.\n" );
+}
+
+
+/*
+  ====================
+  IB_Close
+  ====================
+*/
+void IB_Close( ib_file_t *file )
+{
+	__chkptr( file );
+
+	file->Close( file );
+	MM_Free( file );
+}
+
+
+/*
+  ====================
+  IB_SetPos
+  ====================
+*/
+void IB_SetPos( ib_file_t *file, unsigned int pos )
+{
+	__chkptr( file );
+	file->SetPos( file, pos );
+}
+
+
+/*
+  ====================
+  IB_GetPos
+  ====================
+*/
+unsigned int IB_GetPos( ib_file_t *file )
+{
+	__chkptr( file );
+	return file->GetPos( file );
+}
+
+
+/*
+  ====================
+  IB_GetSize
+  ====================
+*/
+unsigned int IB_GetSize( ib_file_t *file )
+{
+	__chkptr( file );
+	return file->GetSize( file );
+}
+
+
+/*
+  ====================
+  IB_Read
+  ====================
+*/
+unsigned int IB_Read( void *buf, unsigned int size, unsigned int blocks, ib_file_t *file )
+{
+	__chkptr( file );
+
+	sc_readbytes += size;
+	return file->Read( buf, size, blocks, file );
+}
+
+
+/*
+  ====================
+  IB_GetChar
+  ====================
+*/
+int IB_GetChar( ib_file_t *file )
+{
+	__chkptr( file );
+	return file->GetChar( file );
+}
+
+
+/*
+  ====================
+  IB_GetShort
+  ====================
+*/
+short IB_GetShort( ib_file_t *file )
+{
+	__chkptr( file );
+	return file->GetShort( file );
+}
+
+
+/*
+  ====================
+  IB_GetInt
+  ====================
+*/
+int IB_GetInt( ib_file_t *file )
+{
+	__chkptr( file );
+	return file->GetInt( file );
+}
+
+
+/*
+  ====================
+  IB_Skip
+  ====================
+*/
 void IB_Skip( ib_file_t *file, int size )
 {
-//      char c;
-    int i;
+	int		i;
 
-    for( i = 0; i < size; i++ ) {
-        /*c = */IB_GetChar( file );
-    }
+	for( i = 0; i < size; i++ )
+	{
+		IB_GetChar( file );
+	}
 }
 
+
+/*
+  ====================
+  IB_ProbeSource
+  ====================
+*/
 int IB_ProbeSource( char *name )
 {
-    //test for extension
-    if( !memcmp( name+( strlen( name ) - 4 ), ".meh", 4 )) {
-        // is meh
-        return SOURCE_MEH;
-    }
-    // is a directory
-    return SOURCE_DISK;
+	// test for extension
+	if( !memcmp( name + (strlen( name ) - 4), ".meh", 4 ))
+	{
+		// is meh
+		return SOURCE_MEH;
+	}
+
+	// is a directory
+	return SOURCE_DISK;
 }
 
-char *IB_GetLastname( ) {
-    if( g_service == 0 ) {
-        __error( "g_service == 0\n" );
-    }
-    // FIXME: fix this crap!
-    return const_cast<char*>(g_service->last_name_cstr());
-    
+
+/*
+  ====================
+  IB_GetLastname
+  ====================
+*/
+char *IB_GetLastname( void )
+{
+	if( !g_started )
+	{
+		__error( "g_started == 0\n" );
+	}
+
+	return g_lastname;
 }
