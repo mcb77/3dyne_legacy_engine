@@ -56,7 +56,7 @@
 #define MAX_SFACE_SHAPES		( 10240 )
 #define MAX_CFACE_SHAPES		( 1024 )
 #define MAX_CSURF_SHAPES		( 1024 )
-#define MAX_MESHTILE_SHAPES		( 1024 )
+#define MAX_MESHTILE_SHAPES		( 4096 )
 
 int		r_sfaceshapenum;
 int		r_cfaceshapenum;
@@ -1960,6 +1960,26 @@ shape_t * R_SetupMeshTileShape( hobj_t *shape, g_map_t *map )
 	
 	Shape_SetGLMesh( glmesh_obj, a_map->glmesh );
 
+	// Store flat representing polygon control points for distant sface LOD fallback
+	{
+		int		pointnum, i;
+
+		EasyFindInt( &pointnum, polygon, "num" );
+		if ( pointnum >= 3 )
+		{
+			Shape_SetCtrlPointNum( pointnum, 1 );
+			for ( i = 0; i < pointnum; i++ )
+			{
+				vec3d_t		v;
+				char		pstr[32];
+
+				sprintf( pstr, "%d", i );
+				EasyFindVec3d( v, polygon, pstr );
+				Shape_AddCtrlPoint( Shape_NewCtrlPointUV3fv( i, 0, v ) );
+			}
+		}
+	}
+
 #if 0
 	meshtile = FindClassType( shape, "meshtile" );
 	if ( !meshtile )
@@ -2315,6 +2335,7 @@ shape_t * R_SetupMeshTileShape( hobj_t *shape, g_map_t *map )
 no_lightdef:
 	
 	shp = Shape_EndInstance();
+	shp->u_lod = 1; // 1 = 3D glmesh, 0 = flat sface LOD fallback
 
 	return shp;
 }

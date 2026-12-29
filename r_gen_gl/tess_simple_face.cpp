@@ -178,7 +178,8 @@ void Tess_SimpleFace_CalcBoundBox( shape_t *shp )
 	int		vnum;
 	int		i;
 
-	if ( shp->tess_name != ShapeTesselation_simple_face )
+	if ( shp->tess_name != ShapeTesselation_simple_face &&
+	     shp->tess_name != ShapeTesselation_glmesh )
 		__error( "tess_name %d is invalid\n", shp->tess_name );
 
 	if ( !shp->mesh )
@@ -212,7 +213,8 @@ void Tess_CreateMesh_simple_face( shape_t *shp )
 	vec3d_t			pts[SIMPLE_FACE_MAX_POINTS];
 	int			fs[SIMPLE_FACE_MAX_POINTS];
 
-	if ( shp->tess_name != ShapeTesselation_simple_face )
+	if ( shp->tess_name != ShapeTesselation_simple_face &&
+	     shp->tess_name != ShapeTesselation_glmesh )
 		__error( "tess_name %d is invalid\n", shp->tess_name );
 
 	if ( shp->vnum != 1 )
@@ -286,5 +288,8 @@ void Tess_CreateMesh_simple_face( shape_t *shp )
 
 	shp->mesh = mesh;
 
-	Tess_SimpleFace_CalcBoundBox( shp );
+	if ( shp->tess_name == ShapeTesselation_simple_face )
+	{
+		Tess_SimpleFace_CalcBoundBox( shp );
+	}
 }

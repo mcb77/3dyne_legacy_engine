@@ -35,6 +35,7 @@
 // render3.c
 
 #include "r_interfaces.h"
+#include "r_glbackenddefs.h"
 #include "render.h"
 
 #include "r_hvis.h"
@@ -68,6 +69,7 @@
 g_map_t		*a_map;	// set by R_InitData
 
 static sh_var_t	*r_lod = NULL;
+static sh_var_t	*r_meshtile_lod = NULL;
 
 fp_t	r_curlod = 0.0;
 
@@ -1795,6 +1797,7 @@ void R_ShapesIntoShaders( void )
 void R_RenderShaders( void )
 {
 	int		i;
+	int		total_verts;
 	shape_t		*shp;
 
 	vec3d_t		*m_verts;
@@ -1802,31 +1805,86 @@ void R_RenderShaders( void )
 
 	glTexEnvi( GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE );   
 	glEnable( GL_BLEND );
+
 	//
-	// setup vertex arrays
+	// setup vertex arrays (single-batch fast path, or chunked flush if huge)
 	//
 
-//	R_BE_ResetCounters();
-
-	R_BE_SetVertexOfs( 0 );
+	total_verts = 0;
 	for ( i = 0; i < r_visible_shape_num; i++ )
 	{
 		shp = r_visible_shapes[i];
 		if ( !shp->mesh )
 			continue;
 
-		shp->vofs = R_BE_GetVertexOfs();
 		Mesh_GetVec3dBase( shp->mesh, 0, &m_vertexnum, &m_verts );
-		R_BE_AppendVertexArray( m_vertexnum, m_verts );
+		total_verts += m_vertexnum;
 	}
 
-	R_BE_LockVertexArray();
-		
-	Shader_MgrRender( a_map->shader_mgr );
+	if ( total_verts < R_BE_VERTEX_ARRAY_SIZE )
+	{
+		R_BE_SetVertexOfs( 0 );
+		for ( i = 0; i < r_visible_shape_num; i++ )
+		{
+			shp = r_visible_shapes[i];
+			if ( !shp->mesh )
+				continue;
 
-	R_BE_UnlockVertexArray();
+			shp->vofs = R_BE_GetVertexOfs();
+			Mesh_GetVec3dBase( shp->mesh, 0, &m_vertexnum, &m_verts );
+			R_BE_AppendVertexArray( m_vertexnum, m_verts );
+		}
 
-//	R_BE_DumpCounters();
+		R_BE_LockVertexArray();
+		Shader_MgrRender( a_map->shader_mgr );
+		R_BE_UnlockVertexArray();
+	}
+	else
+	{
+		int		start = 0;
+
+		while ( start < r_visible_shape_num )
+		{
+			int		batch_verts = 0;
+			int		end = start;
+
+			R_BE_SetVertexOfs( 0 );
+			Shader_MgrFrameBegin( a_map->shader_mgr );
+
+			while ( end < r_visible_shape_num )
+			{
+				shp = r_visible_shapes[end];
+				if ( !shp->mesh )
+				{
+					end++;
+					continue;
+				}
+
+				Mesh_GetVec3dBase( shp->mesh, 0, &m_vertexnum, &m_verts );
+				if ( batch_verts > 0 && batch_verts + m_vertexnum >= R_BE_VERTEX_ARRAY_SIZE )
+					break;
+
+				shp->vofs = R_BE_GetVertexOfs();
+				R_BE_AppendVertexArray( m_vertexnum, m_verts );
+				Shader_MgrFrameRegisterShape( a_map->shader_mgr, shp );
+				batch_verts += m_vertexnum;
+				end++;
+			}
+
+			Shader_MgrFrameEnd( a_map->shader_mgr );
+
+			if ( batch_verts > 0 )
+			{
+				R_BE_LockVertexArray();
+				Shader_MgrRender( a_map->shader_mgr );
+				R_BE_UnlockVertexArray();
+			}
+
+			if ( end == start )
+				break;
+			start = end;
+		}
+	}
 }
 
 
@@ -1934,6 +1992,73 @@ void R_SetupShapeLod()
 			}
 		}		
 	}	
+
+	// Distance-based LOD for meshtile shapes: 3D glmesh up close, flat sface at distance
+	// r_meshtile_lod > 0: switch distance in world units (default 512)
+	// r_meshtile_lod == 0: always 3D glmesh
+	// r_meshtile_lod < 0: always flat sface (for A/B comparison)
+	if ( !r_meshtile_lod )
+	{
+		r_meshtile_lod = SHP_GetVar( "r_meshtile_lod" );
+		if ( r_meshtile_lod->string[0] == '\0' )
+		{
+			r_meshtile_lod = SHP_SetVar( "r_meshtile_lod", "512", 0 );
+		}
+	}
+
+	if ( r_meshtileshapenum > 0 )
+	{
+		fp_t		lod_dist = r_meshtile_lod->fvalue;
+		fp_t		hi_sq = (lod_dist * 1.10f) * (lod_dist * 1.10f);
+		fp_t		lo_sq = (lod_dist * 0.90f) * (lod_dist * 0.90f);
+
+		for ( i = 0; i < r_meshtileshapenum; i++ )
+		{
+			shape_t		*shp = r_meshtileshapes[i];
+			int		desired = shp->u_lod;
+
+			if ( shp->visible_rf != r_frame_count )
+				continue;
+
+			if ( !shp->cp_list || shp->unum < 3 )
+				continue;
+
+			if ( lod_dist < 0.0f )
+			{
+				desired = 0;
+			}
+			else if ( lod_dist == 0.0f )
+			{
+				desired = 1;
+			}
+			else
+			{
+				fp_t		d2 = 0.0f;
+				int		a;
+
+				for ( a = 0; a < 3; a++ )
+				{
+					fp_t		v = 0.0f;
+					if ( r_origin[a] < shp->min[a] )
+						v = shp->min[a] - r_origin[a];
+					else if ( r_origin[a] > shp->max[a] )
+						v = r_origin[a] - shp->max[a];
+					d2 += v * v;
+				}
+
+				if ( shp->u_lod != 0 && d2 > hi_sq )
+					desired = 0;
+				else if ( shp->u_lod == 0 && d2 < lo_sq )
+					desired = 1;
+			}
+
+			if ( desired != shp->u_lod )
+			{
+				shp->u_lod = desired;
+				shp->flags &= ~(SHAPE_FLAGS_IS_VALID | SHAPE_FLAGS_MESH_IS_VALID | SHAPE_FLAGS_LAYERS_ARE_VALID);
+			}
+		}
+	}
 }
 
 

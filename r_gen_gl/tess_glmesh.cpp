@@ -47,6 +47,7 @@
 #include "shape_defs.h"
 #include "mesh.h"
 #include "shape_util.h"
+#include "tess.h"
 #include "u_va.h"
 
 /*
@@ -72,6 +73,13 @@ void Tess_CreateMesh_glmesh( shape_t *shp )
 
 	if ( shp->tess_name != ShapeTesselation_glmesh )
 		__error( "tess_name is not ShapeTesselation_glmesh\n" );
+
+	// Distance LOD fallback: render flat representing polygon when u_lod == 0
+	if ( shp->u_lod == 0 && shp->cp_list && shp->unum >= 3 )
+	{
+		Tess_CreateMesh_simple_face( shp );
+		return;
+	}
 	
 	if ( !(shp->flags & SHAPE_FLAGS_HAVE_GLMESH) )
 		__error( "missing flag SHAPE_FLAGS_HAVE_GLMESH\n" );
