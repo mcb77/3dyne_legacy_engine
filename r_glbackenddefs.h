@@ -37,7 +37,7 @@
 #ifndef __r_glbackenddefs
 #define __r_glbackenddefs
 
-#define R_BE_VERTEX_ARRAY_SIZE	( 16000 )
+#define R_BE_VERTEX_ARRAY_SIZE	( 65536 )
 
 #define BE_CMD_TRIANGLES	( 1 )
 #define BE_CMD_TRIANGLE_FAN	( 2 )

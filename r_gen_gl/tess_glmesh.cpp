@@ -71,7 +71,7 @@ void Tess_CreateMesh_glmesh( shape_t *shp )
 	int		i;
 
 	if ( shp->tess_name != ShapeTesselation_glmesh )
-		__error( "tess_name is not ShapeTesselation_meshtile\n" );
+		__error( "tess_name is not ShapeTesselation_glmesh\n" );
 	
 	if ( !(shp->flags & SHAPE_FLAGS_HAVE_GLMESH) )
 		__error( "missing flag SHAPE_FLAGS_HAVE_GLMESH\n" );
