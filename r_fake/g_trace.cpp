@@ -188,95 +188,67 @@ void TestMapobject( mapobject_t *obj, vec3d_t minf, vec3d_t maxf, vec3d_t mint, 
 	bmplane_t	*pl;
 	fp_t		d1, d2;
 	fp_t		t1, t2;
-	fp_t		near = 0.0;
 
-	fp_t		old_nearest;
-	bmplane_t	*old_plane;
-	fp_t		old_scale;
-
-	old_nearest = trace.nearest;
-	old_plane = trace.plane;
-	old_scale = trace.scale;
+	fp_t		enterfrac = -1.0f;
+	fp_t		leavefrac = 1.0f;
+	bmplane_t	*clip_plane = NULL;
+	bool_t		startout = false;
 
 	for ( i = 0; i < obj->planenum; i++ )
 	{
+		fp_t	start_dist, end_dist, f;
+
 		pl = &obj->planes[i];
-	       
-		
+
 		BoundBoxPlaneCheck( minf, maxf, pl->norm, pl->dist, &d1, &d2 );
+		start_dist = ( d1 < d2 ) ? d1 : d2;
 
-//		printf( "test_obj_plane_from: plane %p of obj %p, from %f %f ", pl, obj, d1, d2 );
-//		Vec3dPrint( pl->norm );
+		BoundBoxPlaneCheck( mint, maxt, pl->norm, pl->dist, &t1, &t2 );
+		end_dist = ( t1 < t2 ) ? t1 : t2;
 
-		if ( d1 >= 0.0 && d2 >= 0.0 )
+		if ( start_dist >= 0.0f )
+			startout = true;
+
+		// Separating plane: both start and end AABBs are completely outside
+		if ( start_dist >= 0.0f && end_dist >= 0.0f )
+			return;
+
+		// Completely inside this half-space for the entire sweep
+		if ( start_dist < 0.0f && end_dist < 0.0f )
+			continue;
+
+		// Swept box crosses plane i
+		f = start_dist / ( start_dist - end_dist );
+
+		if ( start_dist >= 0.0f && end_dist < 0.0f )
 		{
-			fp_t	scale;
-
-
-			BoundBoxPlaneCheck( mint, maxt, pl->norm, pl->dist, &t1, &t2 );
-
-//			printf( "test_obj_plane_to: %f %f\n", t1, t2 );
-
+			// Entering convex object through plane i (strict '>' lets planes[0] win exact ties)
+			if ( f > enterfrac )
 			{
-				fp_t	x1, x2;
-
-				x1 = d1<d2?d1:d2;
-				x2 = t1<t2?t1:t2;
-				
-				if ( x1-x2 != 0.0 )
-					scale = x1/(x1-x2);
-				else
-					scale = -1.0;
-
-//				printf( "scale: %f\n", scale );
+				enterfrac = f;
+				clip_plane = pl;
 			}
-#if 0
-			if ( t1 >= 0.0 && t2 >= 0.0 )				
-				continue;
-#else
-			if ( t1 >= 0.0 && t2 >= 0.0 )				
+		}
+		else
+		{
+			// Leaving convex object through plane i
+			if ( f < leavefrac )
 			{
-//				printf( "outside !\n" );
-				trace.plane = old_plane;
-				trace.nearest = old_nearest;
-				trace.scale = old_scale;
-				return;
-			}	
-#endif	
-		
-			else if ( t1 < 0.0 && t2 < 0.0 )
-				if ( t1 > t2 )
-					near = t1;
-				else
-					near = t2;
-			
-			else if ( t1 >= 0.0 && t2 < 0.0 )
-				near = t2;
-			else if ( t2 >= 0.0 && t1 < 0.0 )
-				near = t1;
-			else
-				__error( "TestMapobject: odd case\n" );
-
-			if ( near < 0.0 )
-			{		
-//				printf( "canditate !!!\n" );
-#if 0
-				if ( trace.nearest < near )
-				{
-					trace.nearest = near;
-					trace.plane = pl;
-				}
-#else
-				if ( scale >= 0.0 && scale <= 1.0 && scale < trace.scale )
-				{
-//					printf( " >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>> take it\n" );
-					trace.scale = scale;
-					trace.plane = pl;
-				} 
-#endif
+				leavefrac = f;
 			}
+		}
+	}
 
-		}		
+	if ( !startout )
+		return;
+
+	if ( clip_plane && enterfrac >= 0.0f && enterfrac <= leavefrac && enterfrac <= 1.0f )
+	{
+		if ( enterfrac < trace.scale )
+		{
+			trace.scale = enterfrac;
+			trace.plane = clip_plane;
+		}
 	}
 }
 
@@ -308,8 +280,16 @@ g_trace_t * G_TraceBoundBox( blockmap_t *map, vec3d_t minf, vec3d_t maxf, vec3d_
 //	Vec3dPrintKeep( mint, 0 );
 //	Vec3dPrintKeep( maxt, 1 );	
 
-	IVec3dRint( trymin, mint );
-	IVec3dRint( trymax, maxt );
+	{
+		vec3d_t		sweepmin, sweepmax;
+		for ( i = 0; i < 3; i++ )
+		{
+			sweepmin[i] = ( minf[i] < mint[i] ) ? minf[i] : mint[i];
+			sweepmax[i] = ( maxf[i] > maxt[i] ) ? maxf[i] : maxt[i];
+		}
+		IVec3dRint( trymin, sweepmin );
+		IVec3dRint( trymax, sweepmax );
+	}
 
 	G_IVec3dToBlockmapUnits( btrymin, trymin );
 	G_IVec3dToBlockmapUnits( btrymax, trymax );

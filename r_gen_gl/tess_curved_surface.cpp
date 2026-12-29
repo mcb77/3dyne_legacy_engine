@@ -61,59 +61,50 @@
 
   ==============================
 */
+#define CURVED_SURFACE_DEFAULT_LOD	( 7 )
+
 void Tess_CurvedSurface_ClassifyLOD( int *u_lod, int *v_lod, int u_order, int v_order, vec3d_t pts[CURVED_SURFACE_MAX_U_ORDER][CURVED_SURFACE_MAX_V_ORDER] )
 {
 	int		u, v;
-	bool_t		u_remove;
-	bool_t		v_remove;
+	bool_t		u_straight = false;
+	bool_t		v_straight = false;
 
-	if ( u_order != 3 || v_order != 3 )
+	// NOTE: EvalBezierSurfaceVec3d evaluates (u, v) transposed relative to SetSurfaceCtrlPoint:
+	// EvalSurfacePoints(sc, u_lod, v_lod) samples u_lod along ctrl_v and v_lod along ctrl_u!
+	if ( u_order <= 2 )
 	{
-		__error( "shame! only third order bezier surface by now ( u_order = %d, v_order = %d )\n", u_order, v_order );
+		u_straight = true;
+	}
+	else if ( u_order == 3 )
+	{
+		// Check whether every row along ctrl_u is collinear -> controls v_lod
+		for ( v = 0; v < v_order; v++ )
+		{
+			if ( !Vec3dCheckColinear( pts[0][v], pts[2][v], pts[1][v] ) )
+				break;
+		}
+		if ( v == v_order )
+			u_straight = true;
 	}
 
-	u_remove = false;
-	v_remove = false;
-
-	// can drop u_order from 3 to 2 ? 
-	for ( v = 0; v < 3; v++ )
+	if ( v_order <= 2 )
 	{
-		if ( !Vec3dCheckColinear( pts[0][v], pts[2][v], pts[1][v] ) )
-			break;
+		v_straight = true;
 	}
-	
-	if ( v == 3 )
-		v_remove = true;
-
-	// can drop vorder from 3 to 2 ?
-	for ( u = 0; u < 3; u++ )
+	else if ( v_order == 3 )
 	{
-		if ( !Vec3dCheckColinear( pts[u][0], pts[u][2], pts[u][1] ) )
-			break;
+		// Check whether every column along ctrl_v is collinear -> controls u_lod
+		for ( u = 0; u < u_order; u++ )
+		{
+			if ( !Vec3dCheckColinear( pts[u][0], pts[u][2], pts[u][1] ) )
+				break;
+		}
+		if ( u == u_order )
+			v_straight = true;
 	}
 
-	if ( u == 3 )
-		u_remove = true;
-
-	// set lods
-	
-	if ( u_remove )
-	{
-		*u_lod = 2;
-	}
-	else
-	{
-		*u_lod = 3;
-	}
-
-	if ( v_remove )
-	{
-		*v_lod = 2;
-	}
-	else
-	{
-		*v_lod = 3;
-	}       
+	*u_lod = v_straight ? 2 : CURVED_SURFACE_DEFAULT_LOD;
+	*v_lod = u_straight ? 2 : CURVED_SURFACE_DEFAULT_LOD;
 }
 
 

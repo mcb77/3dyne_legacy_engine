@@ -1192,10 +1192,9 @@ shape_t * R_SetupCFaceShape( hobj_t *shape, g_map_t *map )
 	//
 
 
-#if 0
+#if 1
 	{
 		hobj_t		*lightdef;
-		hpair_t		*pair;
 		vec2d_t		shift;
 		int		width;
 		int		height;
@@ -1241,7 +1240,7 @@ shape_t * R_SetupCFaceShape( hobj_t *shape, g_map_t *map )
 
 		// create specular layer
 		
-		Layer_BeginInstance( LayerMode_projection | LayerMode_Texel0N );
+		Layer_BeginInstance( (layerMode)(LayerMode_projection | LayerMode_Texel0N) );
 		
 		{
 			// hack: build layer_gl_state_t
@@ -1293,6 +1292,7 @@ shape_t * R_SetupCFaceShape( hobj_t *shape, g_map_t *map )
 		Shape_AddLayer( layer );
 
 	no_specular:
+		{}
 	}
 
 #endif
@@ -1465,10 +1465,45 @@ void R_SetupCSurfLayer( hobj_t *texdef, hobj_t *layer )
 
 	Layer_SetAmbientColor( color );
 
+	{
+		tf2d_stack_t *tf2d_stack = NEWTYPE( tf2d_stack_t );
+		TF2D_InitStack( tf2d_stack );
+		Layer_SetTF2DStack( tf2d_stack );
+	}
+
 	l = Layer_EndInstance();
 	Shape_AddLayer( l );
 
-	
+	// Spawn layer ShapeCtrlJobs (UV-compatible subset)
+	{
+		hobj_search_iterator_t	jiter;
+		hobj_t			*job;
+
+		InitClassSearchIterator( &jiter, layer, "job" );
+		for ( ; ( job = SearchGetNextClass( &jiter ) ) ; )
+		{
+			if ( !strcmp( job->name, "ModulateAlpha" ) )
+			{
+				R_RegisterShapeCtrlJob( ShapeCtrlJob_Create_ModulateAlpha( job, l ) );
+			}
+			else if ( !strcmp( job->name, "ModulateColor" ) )
+			{
+				R_RegisterShapeCtrlJob( ShapeCtrlJob_Create_ModulateColor( job, l ) );
+			}
+			else if ( !strcmp( job->name, "ShiftTexCoord" ) )
+			{
+				R_RegisterShapeCtrlJob( ShapeCtrlJob_Create_ShiftTexCoord( job, l ) );
+			}
+			else if ( !strcmp( job->name, "EnvMap" ) || !strcmp( job->name, "DetailMap" ) )
+			{
+				__warning( "ShapeCtrlJob '%s' requires planar projection; skipping on curved surface\n", job->name );
+			}
+			else
+			{
+				__warning( "unknown ShapeCtrlJob '%s', ignore it\n", job->name );
+			}
+		}
+	}
 }
 
 void R_SetupCSurfMultiLayerFromClass( hobj_t *texdef, hobj_t *multilayer )
@@ -1685,17 +1720,15 @@ skip_texture:
 		Layer_SetLightmapHead( lightmap_head );
 		{
 			int		i;
+			// Layer_CreateTexCoords_uv unpacks [0]->(0,0), [1]->(0,1), [2]->(1,0), [3]->(1,1)
+			// and EvalBezierSurfaceVec3d transposes (u, v), so [1] maps to s=1,t=0 and [2] to s=0,t=1
 			vec2d_t		vecs[4] = { {0,0},{1,0},{0,1},{1,1} };
 
-			// shrink and shift for lightmap boarders
-
+			// Map [0, 1] to exact texel centers [0.5/W, (W - 0.5)/W] to avoid atlas bleed
 			for ( i = 0; i < 4; i++ )
 			{
-				vecs[i][0] *= (width*1.0)/(width+1.0);
-				vecs[i][1] *= (height*1.0)/(height+1.0);
-
-				vecs[i][0] += 0.5/(width*1.0);
-				vecs[i][1] += 0.5/(height*1.0);
+				vecs[i][0] = vecs[i][0] * ((width - 1.0f) / (fp_t)width) + 0.5f / (fp_t)width;
+				vecs[i][1] = vecs[i][1] * ((height - 1.0f) / (fp_t)height) + 0.5f / (fp_t)height;
 			}
 
 			Layer_SetUVCtrl( vecs );
@@ -1775,17 +1808,15 @@ skip_texture:
 		Layer_SetLightmapHead( lightmap_head );
 		{
 			int		i;
+			// Layer_CreateTexCoords_uv unpacks [0]->(0,0), [1]->(0,1), [2]->(1,0), [3]->(1,1)
+			// and EvalBezierSurfaceVec3d transposes (u, v), so [1] maps to s=1,t=0 and [2] to s=0,t=1
 			vec2d_t		vecs[4] = { {0,0},{1,0},{0,1},{1,1} };
 
-			// shrink and shift for lightmap boarders
-
+			// Map [0, 1] to exact texel centers [0.5/W, (W - 0.5)/W] to avoid atlas bleed
 			for ( i = 0; i < 4; i++ )
 			{
-				vecs[i][0] *= (width*1.0)/(width+1.0);
-				vecs[i][1] *= (height*1.0)/(height+1.0);
-
-				vecs[i][0] += 0.5/(width*1.0);
-				vecs[i][1] += 0.5/(height*1.0);
+				vecs[i][0] = vecs[i][0] * ((width - 1.0f) / (fp_t)width) + 0.5f / (fp_t)width;
+				vecs[i][1] = vecs[i][1] * ((height - 1.0f) / (fp_t)height) + 0.5f / (fp_t)height;
 			}
 
 			Layer_SetUVCtrl( vecs );
@@ -1823,6 +1854,9 @@ no_lightdef:
 			{
 				if ( !strcmp( job->name, "SurfaceDeform" ) )
 				{
+					// Ensure flat/curved deformed sheets keep enough tessellation vertices to ripple
+					shp->u_lod = 9;
+					shp->v_lod = 9;
 					R_RegisterShapeCtrlJob( ShapeCtrlJob_Create_SurfaceDeform( job, shp ) );
 				}
 				else

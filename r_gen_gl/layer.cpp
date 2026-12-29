@@ -412,6 +412,10 @@ void Layer_CreateTexCoords_uv( layer_t *layer, mesh_t *mesh )
 		EvalSurfacePoint( sc, m_uvs[m_vrefs[i]][0], m_uvs[m_vrefs[i]][1], v3 );
 		v[0] = v3[0];
 		v[1] = v3[1];
+		if ( layer->tf2d_stack )
+		{
+			TF2D_StackCalc( layer->tf2d_stack, v, v );
+		}
 
 		if ( layer->flags & LAYER_FLAGS_MODE_TEXEL0N )
 			UniTex_RealTexCoord_0N( layer->real_source, m_tc[i], v );
@@ -420,6 +424,8 @@ void Layer_CreateTexCoords_uv( layer_t *layer, mesh_t *mesh )
 		else
 			__error( "unknown texcoord access type\n" );		
 	}
+
+	FreeBezierSurface( sc );
 
 	if ( layer->tc )
 		Mesh_Free( layer->tc );

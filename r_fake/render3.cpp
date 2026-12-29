@@ -1909,22 +1909,28 @@ void R_SetupShapeLod()
 		printf( "########################################chk lod %f\n", r_lod->fvalue );
 
 		r_curlod = r_lod->fvalue;
-		for ( i = 0; i < r_cfaceshapenum; i++ )
 		{
-			R_InvalidateShape( r_cfaceshapes[i] );
-			r_cfaceshapes[i]->u_lod = ( int )( r_curlod * 20.0 + 3.0 );
-		}
+			int target_lod = ( int )( r_curlod * 20.0 + 5.0 );
+			if ( target_lod < 3 )
+				target_lod = 3;
 
-		for ( i = 0; i < r_csurfshapenum; i++ )
-		{
-			R_InvalidateShape( r_csurfshapes[i] );
-			if ( r_csurfshapes[i]->u_lod >= 3 )
+			for ( i = 0; i < r_cfaceshapenum; i++ )
 			{
-				r_csurfshapes[i]->u_lod = ( int )( r_curlod * 20.0 + 3.0 );	
+				R_InvalidateShape( r_cfaceshapes[i] );
+				r_cfaceshapes[i]->u_lod = target_lod;
 			}
-			if ( r_csurfshapes[i]->v_lod >= 3 )
+
+			for ( i = 0; i < r_csurfshapenum; i++ )
 			{
-				r_csurfshapes[i]->v_lod = ( int )( r_curlod * 20.0 + 3.0 );
+				R_InvalidateShape( r_csurfshapes[i] );
+				if ( r_csurfshapes[i]->u_lod >= 3 )
+				{
+					r_csurfshapes[i]->u_lod = target_lod;
+				}
+				if ( r_csurfshapes[i]->v_lod >= 3 )
+				{
+					r_csurfshapes[i]->v_lod = target_lod;
+				}
 			}
 		}		
 	}	
@@ -1957,6 +1963,14 @@ void R_InvalidateAllShapes( void )
 	for ( i = 0; i < r_csurfshapenum; i++ )	
 	{
 		shp = r_csurfshapes[i];
+		shp->flags &= ~SHAPE_FLAGS_IS_VALID;
+		shp->flags &= ~SHAPE_FLAGS_LAYERS_ARE_VALID;
+		shp->flags &= ~SHAPE_FLAGS_SHADER_INFO_IS_VALID;
+	}
+
+	for ( i = 0; i < r_meshtileshapenum; i++ )
+	{
+		shp = r_meshtileshapes[i];
 		shp->flags &= ~SHAPE_FLAGS_IS_VALID;
 		shp->flags &= ~SHAPE_FLAGS_LAYERS_ARE_VALID;
 		shp->flags &= ~SHAPE_FLAGS_SHADER_INFO_IS_VALID;

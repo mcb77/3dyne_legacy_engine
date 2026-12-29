@@ -170,10 +170,10 @@ void Tess_CreateMesh_curved_face( shape_t *shp )
 	if ( shp->unum != U_ListLength( shp->cp_list ) )
 		__error( "control point inconsitancy\n" );
 
-	// fixme: lod init
+	// Match curved_surface default LOD so csurf/cface seams stay watertight on frame 0
 	if ( shp->u_lod == 0 )
 	{
-		shp->u_lod = 3;
+		shp->u_lod = 7;
 	}
 
 	pnum = shp->unum;

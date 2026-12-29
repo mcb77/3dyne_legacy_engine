@@ -140,26 +140,29 @@ void Trify_SetupPlane( vec3d_t norm, fp_t *dist, vec3d_t p1, vec3d_t p2 )
 
 bool_t Trify_TestTri( vec3d_t p1, vec3d_t p2, vec3d_t p3, vec3d_t t )
 {
-	vec3d_t		sum;
-	vec3d_t		v1, v2, v3, norm;
+	vec3d_t		e, to_t, c;
+	fp_t		d1, d2, d3;
 
-	Vec3dSub( v1, p1, t );
-	Vec3dSub( v2, p2, t );
-	Vec3dSub( v3, p3, t );
-	Vec3dCrossProduct( sum, v1, v2 );
-	Vec3dUnify( sum );
-	Vec3dCrossProduct( norm, v2, v3 );
-	Vec3dUnify( norm );
-	Vec3dAdd( sum, sum, norm );
-	Vec3dCrossProduct( norm, v3, v1 );
-	Vec3dUnify( norm );
-	Vec3dAdd( sum, sum, norm );
+	// Check whether point t lies inside or on the boundary of CW triangle (p1, p2, p3).
+	// For a CW triangle viewed from +t_norm, (t_norm x edge) points INWARD into the triangle.
+	Vec3dSub( e, p2, p1 );
+	Vec3dCrossProduct( c, t_norm, e );
+	Vec3dSub( to_t, t, p1 );
+	d1 = Vec3dDotProduct( c, to_t );
 
-//	printf( "len: %f\n", Vec3dLen( sum ) );
-	
-	if ( Vec3dLen( sum ) < 2.9 )
-		return false;
-	return true;
+	Vec3dSub( e, p3, p2 );
+	Vec3dCrossProduct( c, t_norm, e );
+	Vec3dSub( to_t, t, p2 );
+	d2 = Vec3dDotProduct( c, to_t );
+
+	Vec3dSub( e, p1, p3 );
+	Vec3dCrossProduct( c, t_norm, e );
+	Vec3dSub( to_t, t, p3 );
+	d3 = Vec3dDotProduct( c, to_t );
+
+	if ( d1 >= -0.01f && d2 >= -0.01f && d3 >= -0.01f )
+		return true;
+	return false;
 }
 
 /*
@@ -185,58 +188,29 @@ bool_t Trify_ClipEar( void )
 
 		Trify_SetupPlane( norm, &dist, t_pts[t_remains[p]], t_pts[t_remains[n]] );
 
-		ok = false;
+		// Vertex i must lie strictly on the convex side of chord (p -> n)
+		d = Vec3dDotProduct( norm, t_pts[t_remains[i]] ) - dist;
+		if ( d <= 0.01f )
+			continue;
+
+		ok = true;
 		for ( j = 0; j < t_pnum; j++ )
 		{
-			if ( j == p || j == n )
+			if ( j == p || j == n || j == i )
 				continue;
 
-//			printf( "test: %d\n", t_remains[j] );
-
-			d = Vec3dDotProduct( norm, t_pts[t_remains[j]] ) - dist;
-
-			if ( d > 0 )
+			if ( Trify_TestTri( t_pts[t_remains[p]], t_pts[t_remains[i]], t_pts[t_remains[n]], t_pts[t_remains[j]] ) )
 			{
-				if ( j != i )
-				{
-					// failed
-					if ( Trify_TestTri( t_pts[t_remains[p]], t_pts[t_remains[i]], t_pts[t_remains[n]], t_pts[t_remains[j]] ) )
-					{
-						break;
-					}
-				}
-				else
-				{
-//					printf( "ok\n" );
-					ok = true;
-				}
+				ok = false;
+				break;
 			}
-			else
-			{
-				
-			}
-//			printf( " %d d: %f\n", j, d );
-//			if ( d < 0 )
 		}
-		
-		if ( j != t_pnum )
+
+		if ( ok )
 		{
-//			printf( "ear test failed\n" );
-		}
-		else
-		{		    
-			if ( ok )
-			{
-//				printf( "ear test ok\n" );
-				
-			// take the first ear that's ok
-				Trify_GenTri( t_remains[p], t_remains[i], t_remains[n] );
-				Trify_RemovePoint( i );
-
-//				getchar();
-				
-				return true;
-			}
+			Trify_GenTri( t_remains[p], t_remains[i], t_remains[n] );
+			Trify_RemovePoint( i );
+			return true;
 		}
 
 	}
@@ -362,10 +336,27 @@ void Trify_AddPoint( vec3d_t p )
 mesh_t * Trify_End( void )
 {
 	int		i;
+	fp_t		area2 = 0.0f;
 
-	for ( i = 0; i < t_pnum; i++ )
+	// Verify winding against t_norm: Trify_ClipEar requires CCW (signed area > 0)
+	for ( i = 1; i + 1 < t_pnum; i++ )
 	{
-		t_remains[i] = i;
+		vec3d_t e1, e2, c;
+		Vec3dSub( e1, t_pts[i], t_pts[0] );
+		Vec3dSub( e2, t_pts[i + 1], t_pts[0] );
+		Vec3dCrossProduct( c, e1, e2 );
+		area2 += Vec3dDotProduct( t_norm, c );
+	}
+
+	if ( area2 < 0.0f )
+	{
+		for ( i = 0; i < t_pnum; i++ )
+			t_remains[i] = t_pnum - 1 - i;
+	}
+	else
+	{
+		for ( i = 0; i < t_pnum; i++ )
+			t_remains[i] = i;
 	}
 
 	t_vertexnum = t_pnum;

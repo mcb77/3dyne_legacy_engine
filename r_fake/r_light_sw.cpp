@@ -47,6 +47,7 @@
 #include "interfaces.h"
 #include "r_private.h"
 #include "layer.h"
+#include "mesh.h"
 #include "unitex.h"
 #include "imgcache.h"
 #include "u_pixel.h"
@@ -384,7 +385,10 @@ void R_DlightCreateTmpFalloffs_sw( ri_local_light_t *dlight, shape_t *shp )
 		return;
 	}
 	
-	if ( shp->tess_name != ShapeTesselation_simple_face )
+	if ( shp->tess_name != ShapeTesselation_simple_face &&
+	     shp->tess_name != ShapeTesselation_curved_face &&
+	     shp->tess_name != ShapeTesselation_glmesh &&
+	     shp->tess_name != ShapeTesselation_curved_surface )
 	{
 		return;
 	}
@@ -404,20 +408,59 @@ void R_DlightCreateTmpFalloffs_sw( ri_local_light_t *dlight, shape_t *shp )
 	if ( !sub )
 		return;
 	
-	// project light 'origin' onto sface plane
-	
-	dist = Vec3dProjectOnPlane( proj1, shp->norm, shp->dist, dlight->origin );
-	
-	if ( dist <= 0.0 )
-		return;		// too near or behind
-	
-	if ( dist < 64.0 )
-		dist = 64.0;
+	if ( shp->tess_name == ShapeTesselation_curved_surface )
+	{
+		vec3d_t		*m_verts;
+		vec2d_t		*m_uvs;
+		int		m_vnum = 0, m_uvnum = 0;
+		fp_t		best_d2 = 256.0f * 256.0f;
+		int		best_idx = -1;
 
-	if ( dist > 256.0 )
-		return;		// too far
-	
-	Layer_CreateTexCoord_projection( layer, proj1, proj2 );
+		if ( !shp->mesh )
+			return;
+		Mesh_GetVec3dBase( shp->mesh, 0, &m_vnum, &m_verts );
+		Mesh_GetVec2dBase( shp->mesh, 3, &m_uvnum, &m_uvs );
+		if ( m_vnum <= 0 || m_uvnum != m_vnum )
+			return;
+
+		for ( i = 0; i < m_vnum; i++ )
+		{
+			vec3d_t diff;
+			fp_t d2;
+			Vec3dSub( diff, dlight->origin, m_verts[i] );
+			d2 = Vec3dDotProduct( diff, diff );
+			if ( d2 < best_d2 )
+			{
+				best_d2 = d2;
+				best_idx = i;
+			}
+		}
+		if ( best_idx < 0 )
+			return;
+
+		dist = sqrt( best_d2 );
+		if ( dist < 64.0f )
+			dist = 64.0f;
+
+		proj2[0] = m_uvs[best_idx][0] * (fp_t)( sub->width - 1 );
+		proj2[1] = m_uvs[best_idx][1] * (fp_t)( sub->height - 1 );
+	}
+	else
+	{
+		// project light 'origin' onto planar shape plane
+		dist = Vec3dProjectOnPlane( proj1, shp->norm, shp->dist, dlight->origin );
+		
+		if ( dist <= 0.0 )
+			return;		// too near or behind
+		
+		if ( dist < 64.0 )
+			dist = 64.0;
+
+		if ( dist > 256.0 )
+			return;		// too far
+		
+		Layer_CreateTexCoord_projection( layer, proj1, proj2 );
+	}
 	
 	xx[0] = floor( proj2[0] );
 	yy[0] = floor( proj2[1] );
