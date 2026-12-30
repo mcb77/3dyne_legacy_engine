@@ -49,8 +49,8 @@
 // typedef of face_t moved to r_defs.h
 
 
-#define MAX_MAPNODES	( 8192 )
-#define MAX_LEAFREFS	( 32000 )
+#define MAX_MAPNODES	( 32768 )
+#define MAX_LEAFREFS	( 131072 )
 
 int		r_leafrefnum = 0;
 leafref_t	r_leafrefs[MAX_LEAFREFS];
@@ -85,6 +85,8 @@ void CompileMapnodeClass( hmanager_t *mapnodehm, hmanager_t *planehm )
 	HManagerIndexClassesOfType( mapnodehm, &r_mapnodenum, "mapnode_back" );
 
 	printf( " %d mapnodes\n", r_mapnodenum );
+	if ( r_mapnodenum >= MAX_MAPNODES )
+		__error( "CompileMapnodeClass: %d mapnodes exceeds MAX_MAPNODES (%d)\n", r_mapnodenum, MAX_MAPNODES );
 
 	HManagerInitTypeSearchIterator( &iters[0], mapnodehm, "mapnodes" );
 	HManagerInitTypeSearchIterator( &iters[1], mapnodehm, "mapnode_front" );
@@ -179,6 +181,8 @@ void CompileMapnodeClass( hmanager_t *mapnodehm, hmanager_t *planehm )
 					pair = FindHPair( leaf, "index" );
 					if ( !pair )
 						__error( "missing 'index' in mapnode '%s'.\n", leaf->name );
+					if ( r_leafrefnum >= MAX_LEAFREFS )
+						__error( "CompileMapnodeClass: exceeded MAX_LEAFREFS (%d)\n", MAX_LEAFREFS );
 					HPairCastToInt_safe( &r_leafrefs[r_leafrefnum++].mapnode, pair );
 					r_mapnodes[index].leafrefnum++;
 				}
@@ -200,9 +204,9 @@ void CompileMapnodeClass( hmanager_t *mapnodehm, hmanager_t *planehm )
 */
 
 
-#define MAX_POINTS	( 32000 )
-#define MAX_PORTALS	( 16000 )
-#define MAX_VISLEAFS	( 1024 )
+#define MAX_POINTS	( 262144 )
+#define MAX_PORTALS	( 65536 )
+#define MAX_VISLEAFS	( 8192 )
 
 int	r_pointnum = 0;
 int	r_portalnum = 0;
@@ -239,6 +243,8 @@ void CompileVisleafClass( hmanager_t *visleafhm, hmanager_t *planehm )
 		pair = FindHPair( visleaf, "bitpos" );
 		if ( !pair )
 			__error( "missing 'bitpos' in visleaf '%s'.\n", visleaf->name );
+		if ( r_visleafnum >= MAX_VISLEAFS )
+			__error( "CompileVisleafClass: exceeded MAX_VISLEAFS (%d)\n", MAX_VISLEAFS );
 		HPairCastToInt_safe( &r_visleafs[r_visleafnum].bitpos, pair );
 		
 		// set own index
@@ -254,6 +260,8 @@ void CompileVisleafClass( hmanager_t *visleafhm, hmanager_t *planehm )
 		InitClassSearchIterator( &portaliter, visleaf, "portal" );
 		for ( ; ( portal = SearchGetNextClass( &portaliter ) ) ; )
 		{
+			if ( r_portalnum >= MAX_PORTALS )
+				__error( "CompileVisleafClass: exceeded MAX_PORTALS (%d)\n", MAX_PORTALS );
 
 			// portal plane
 			pair = FindHPair( portal, "plane" );
@@ -315,6 +323,8 @@ void CompileVisleafClass( hmanager_t *visleafhm, hmanager_t *planehm )
 				pair = FindHPair( portal, tt );
 				if ( !pair )
 					__error( "missing point '%s' in portal '%s'.\n", tt, portal->name );
+				if ( r_pointnum >= MAX_POINTS )
+					__error( "CompileVisleafClass: exceeded MAX_POINTS (%d)\n", MAX_POINTS );
 				HPairCastToVec3d_safe( r_points[r_pointnum++], pair );
 				r_portals[r_portalnum].pointnum++;
 			}
