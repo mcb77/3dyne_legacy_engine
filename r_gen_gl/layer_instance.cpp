@@ -338,6 +338,8 @@ layer_t * Layer_EndInstance( void )
 		flags |= LAYER_FLAGS_MODE_PROJECTION;
 	else if ( layer_mode & LayerMode_uv )
 		flags |= LAYER_FLAGS_MODE_UV;
+	else if ( layer_mode & LayerMode_direct_uv )
+		flags |= LAYER_FLAGS_MODE_DIRECT_UV;
 	else
 		__error( "no texcoord generation type\n" );
 	
@@ -435,6 +437,11 @@ layer_t * Layer_EndInstance( void )
 		{
 			U_MemPackf32v2( layer_cps[i] );
 		}
+	}
+	else if ( layer_mode & LayerMode_direct_uv )
+	{
+		// direct per-vertex UV from mesh array 3; no extra packed info needed
+		U_MemPacki32( 0 );
 	}
 
 	layer->packed_info = U_EndMemPackInstance();

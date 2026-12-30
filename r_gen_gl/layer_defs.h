@@ -73,6 +73,7 @@ typedef enum
 	LayerMode_uv = 2,
 	LayerMode_Texel01 = 4,
 	LayerMode_Texel0N = 8,
+	LayerMode_direct_uv = 16,
 
 	LayerMode_last
 } layerMode;
@@ -106,6 +107,7 @@ typedef enum
 
 #define LAYER_FLAGS_HAVE_TF2D_STACK		( 1L<<10 )
 #define LAYER_FLAGS_HAVE_LIGHTMAP_HEAD		( 1L<<11 )
+#define LAYER_FLAGS_MODE_DIRECT_UV		( 1L<<12 )
 
 // extern flags
 #define LAYER_FLAGS_VALID_LIGHTMAP_COMBINE	( 1L<<16 )

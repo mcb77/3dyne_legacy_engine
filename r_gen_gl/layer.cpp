@@ -435,6 +435,49 @@ void Layer_CreateTexCoords_uv( layer_t *layer, mesh_t *mesh )
 
 /*
   ==============================
+  Layer_CreateTexCoords_direct_uv
+
+  ==============================
+*/
+void Layer_CreateTexCoords_direct_uv( layer_t *layer, mesh_t *mesh )
+{
+	int		i;
+	vec2d_t		*m_uvs;
+	int		*m_vrefs;
+	int		m_uvnum;
+	int		m_vrefnum;
+	mesh_t		*tc_mesh;
+	vec2d_t		*m_tc;
+	int		tmp_int;
+
+	Mesh_GetIntBase( mesh, 1, &m_vrefnum, &m_vrefs );
+	Mesh_GetVec2dBase( mesh, 3, &m_uvnum, &m_uvs );
+
+	Mesh_BeginInstance();
+	Mesh_AddVec2dArray( m_vrefnum );
+	tc_mesh = Mesh_EndInstance();
+	Mesh_GetVec2dBase( tc_mesh, 0, &tmp_int, &m_tc );
+
+	for ( i = 0; i < m_vrefnum; i++ )
+	{
+		vec2d_t		v;
+		Vec2dCopy( v, m_uvs[m_vrefs[i]] );
+		if ( layer->flags & LAYER_FLAGS_MODE_TEXEL0N )
+			UniTex_RealTexCoord_0N( layer->real_source, m_tc[i], v );
+		else if ( layer->flags & LAYER_FLAGS_MODE_TEXEL01 )
+			UniTex_RealTexCoord_01( layer->real_source, m_tc[i], v );
+		else
+			Vec2dCopy( m_tc[i], v );
+	}
+
+	if ( layer->tc )
+		Mesh_Free( layer->tc );
+
+	layer->tc = tc_mesh;
+}
+
+/*
+  ==============================
   Layer_CreateTexCoords
 
   ==============================
@@ -466,6 +509,10 @@ void Layer_CreateTexCoords( layer_t *layer, mesh_t *mesh )
 	else if ( layer->flags & LAYER_FLAGS_MODE_UV )
 	{
 		Layer_CreateTexCoords_uv( layer, mesh );
+	}
+	else if ( layer->flags & LAYER_FLAGS_MODE_DIRECT_UV )
+	{
+		Layer_CreateTexCoords_direct_uv( layer, mesh );
 	}
 	else
 	{

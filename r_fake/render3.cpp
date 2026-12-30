@@ -571,6 +571,23 @@ void R_SetupShapeRefs( void )
 		shp->mesh = NULL;
 	}
 	printf( " %d meshtile shapes with %d shaperefs\n", r_meshtileshapenum, stat_shaperefnum );
+
+	//
+	// insert depth-only sky mask shapes (keep mesh cached permanently)
+	//
+	stat_shaperefnum = 0;
+	for ( i = 0; i < r_skymaskshapenum; i++ )
+	{
+		shape_t		*shp;
+
+		shp = r_skymaskshapes[i];
+		if ( !shp->mesh )
+		{
+			Tess_CreateMesh( shp );
+		}
+		InsertShapeRefIntoMapnodes( shp );
+	}
+	printf( " %d sky mask shapes with %d shaperefs\n", r_skymaskshapenum, stat_shaperefnum );
 }
 
 /*
@@ -686,6 +703,9 @@ frustum_t	r_frustum;
 int	r_visible_shape_num;
 shape_t	*r_visible_shapes[10240];
 
+int	r_visible_skymask_num;
+shape_t	*r_visible_skymask_shapes[2048];
+
 void CacheVisibleShapes( unsigned char *vis )
 {
 	int		i;
@@ -695,6 +715,7 @@ void CacheVisibleShapes( unsigned char *vis )
 	shape_ref_t	*sr;
 	
 	r_visible_shape_num = 0;
+	r_visible_skymask_num = 0;
 
 	for ( i = 0; i < r_visleafnum; i++ )
 	{
@@ -720,6 +741,15 @@ void CacheVisibleShapes( unsigned char *vis )
 				{
 					shp->last_rf = r_frame_count;
 
+					if ( shp->flags & SHAPE_FLAGS_IS_SKYMASK )
+					{
+						if ( Vec3dDotProduct( shp->norm, r_origin ) - shp->dist < -2.0 )
+							continue;
+						if ( r_visible_skymask_num < 2048 )
+							r_visible_skymask_shapes[r_visible_skymask_num++] = shp;
+						continue;
+					}
+
 					if ( shp->tess_name == ShapeTesselation_simple_face )
 					{					
 						if ( Vec3dDotProduct( shp->norm, r_origin ) - shp->dist < -16.0 )
@@ -735,7 +765,8 @@ void CacheVisibleShapes( unsigned char *vis )
 					}
 					else if ( shp->tess_name == ShapeTesselation_glmesh )
 					{
-						if ( Vec3dDotProduct( shp->norm, r_origin ) - shp->dist < -16.0 )
+						if ( !(shp->flags & SHAPE_FLAGS_STATIC_MESH) &&
+						     Vec3dDotProduct( shp->norm, r_origin ) - shp->dist < -16.0 )
 							continue;
 //						r_cached_cface_shapes[r_cached_cface_shape_num++] = shp;
 					}
@@ -2020,6 +2051,9 @@ void R_SetupShapeLod()
 			if ( shp->visible_rf != r_frame_count )
 				continue;
 
+			if ( shp->flags & SHAPE_FLAGS_STATIC_MESH )
+				continue;
+
 			if ( !shp->cp_list || shp->unum < 3 )
 				continue;
 
@@ -2444,6 +2478,65 @@ static void R_RenderModels( void )
 	glColor4f( 1.0f, 1.0f, 1.0f, 1.0f );
 }
 
+void R_RenderSkyMasks( void )
+{
+	int		i;
+	int		total_verts = 0;
+	shape_t		*shp;
+	vec3d_t		*m_verts;
+	int		*m_vrefs;
+	int		*m_cmds;
+	int		m_vertexnum, m_vrefnum, m_cmdnum;
+
+	if ( r_visible_skymask_num <= 0 )
+		return;
+
+	glColorMask( GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE );
+	glDepthMask( GL_TRUE );
+	glEnable( GL_DEPTH_TEST );
+	glDepthFunc( GL_GEQUAL );
+	glDisable( GL_TEXTURE_2D );
+	glDisable( GL_BLEND );
+
+	R_BE_SetVertexOfs( 0 );
+	for ( i = 0; i < r_visible_skymask_num; i++ )
+	{
+		shp = r_visible_skymask_shapes[i];
+		if ( !shp->mesh )
+			continue;
+		Mesh_GetVec3dBase( shp->mesh, 0, &m_vertexnum, &m_verts );
+		if ( total_verts + m_vertexnum >= R_BE_VERTEX_ARRAY_SIZE )
+			break;
+		shp->vofs = R_BE_GetVertexOfs();
+		R_BE_AppendVertexArray( m_vertexnum, m_verts );
+		total_verts += m_vertexnum;
+	}
+
+	if ( total_verts > 0 )
+	{
+		R_BE_LockVertexArray();
+		R_BE_ResetLocalBuffers();
+		R_BE_SetDistanceGloom( 0.0f, 900.0f, NULL );
+
+		for ( i = 0; i < r_visible_skymask_num; i++ )
+		{
+			shp = r_visible_skymask_shapes[i];
+			if ( !shp->mesh )
+				continue;
+			Mesh_GetIntBase( shp->mesh, 1, &m_vrefnum, &m_vrefs );
+			Mesh_GetIntBase( shp->mesh, 2, &m_cmdnum, &m_cmds );
+			R_BE_SetVertexOfs( shp->vofs );
+			R_BE_SetCMDBuffer( m_cmdnum, m_cmds );
+			R_BE_SetVrefArray( m_vrefnum, m_vrefs );
+			R_BE_ProcessCMDBuffer();
+		}
+
+		R_BE_UnlockVertexArray();
+	}
+
+	glColorMask( GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE );
+}
+
 void R_RenderView( void )
 {
 	//
@@ -2474,6 +2567,8 @@ void R_RenderView( void )
 //	glClear(GL_DEPTH_BUFFER_BIT);
 
 	R_RenderSkyBox();
+
+	R_RenderSkyMasks();
 
 //	R_GetDepthBufferAccuracy();
 

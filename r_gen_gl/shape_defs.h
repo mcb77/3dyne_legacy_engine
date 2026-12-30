@@ -93,6 +93,8 @@ typedef struct shape_ctrl_point_s
 #define SHAPE_FLAGS_SHADER_INFO_IS_VALID	( 2048 )
 
 #define SHAPE_FLAGS_LAYERS_NEED_CHECK		( 4096 ) // set by any layer of the shape, recalc all texcoords that are (null)
+#define SHAPE_FLAGS_IS_SKYMASK			( 8192 ) // depth-only sky occluder shape (writes Z, no color/shader)
+#define SHAPE_FLAGS_STATIC_MESH			( 16384 ) // baked per-vertex static environment model (direct UV + vertex color)
 
 typedef struct shape_s
 {

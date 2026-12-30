@@ -75,7 +75,7 @@ void Tess_CreateMesh_glmesh( shape_t *shp )
 		__error( "tess_name is not ShapeTesselation_glmesh\n" );
 
 	// Distance LOD fallback: render flat representing polygon when u_lod == 0
-	if ( shp->u_lod == 0 && shp->cp_list && shp->unum >= 3 )
+	if ( !(shp->flags & SHAPE_FLAGS_STATIC_MESH) && shp->u_lod == 0 && shp->cp_list && shp->unum >= 3 )
 	{
 		Tess_CreateMesh_simple_face( shp );
 		return;
@@ -98,6 +98,16 @@ void Tess_CreateMesh_glmesh( shape_t *shp )
 	Mesh_AddExternVec3dArray( num_vertex, &shp->glmesh_base[ofs_vertex] );
 	Mesh_AddExternIntArray( num_vref, &shp->glmesh_base[ofs_vref] );
 	Mesh_AddExternIntArray( num_cmd, &shp->glmesh_base[ofs_cmd] );
+	if ( shp->flags & SHAPE_FLAGS_STATIC_MESH )
+	{
+		int	ofs_uv, num_uv, ofs_color, num_color;
+		EasyFindInt( &ofs_uv, shp->glmesh_obj, "ofs_uv" );
+		EasyFindInt( &num_uv, shp->glmesh_obj, "num_uv" );
+		EasyFindInt( &ofs_color, shp->glmesh_obj, "ofs_color" );
+		EasyFindInt( &num_color, shp->glmesh_obj, "num_color" );
+		Mesh_AddExternVec2dArray( num_uv, &shp->glmesh_base[ofs_uv] );
+		Mesh_AddExternVec3dArray( num_color, &shp->glmesh_base[ofs_color] );
+	}
 	mesh = Mesh_EndInstance();
 
 	Mesh_GetVec3dBase( mesh, 0, &tmp_int, &m_vertices );

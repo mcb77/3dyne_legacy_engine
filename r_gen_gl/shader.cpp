@@ -466,6 +466,18 @@ void	Shader_MgrRender( shader_mgr_t *mgr )
 					R_BE_SetCMDBuffer( m_cmdnum, m_cmds );
 					R_BE_SetVrefArray( m_vrefnum, m_vrefs );
 					R_BE_SetTexcoordArray( m_tcnum, m_tcs );
+
+					if ( shp->flags & SHAPE_FLAGS_STATIC_MESH )
+					{
+						int		m_colornum;
+						vec3d_t		*m_colors;
+						Mesh_GetVec3dBase( shp->mesh, 4, &m_colornum, &m_colors );
+						R_BE_SetColorArray( m_colornum, m_colors );
+					}
+					else
+					{
+						R_BE_SetColorArray( 0, NULL );
+					}
 					
 					// Apply Doom COLORMAP-style distance gloom on base/specular passes
 					// (never double-apply on multiplicative diffuse/detail passes)
@@ -487,6 +499,7 @@ void	Shader_MgrRender( shader_mgr_t *mgr )
 		}
 	}
 
+	R_BE_SetColorArray( 0, NULL );
 	R_BE_SetDistanceGloom( 0.0f, 900.0f, NULL );
 }
 

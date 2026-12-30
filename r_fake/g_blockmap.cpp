@@ -822,6 +822,110 @@ static int G_InitBlockmapCFaces( blockmap_t *blockmap, g_map_t *map )
 	return facet_count;
 }
 
+static int G_InitBlockmapStaticMeshes( blockmap_t *blockmap, g_map_t *map )
+{
+	hobj_search_iterator_t	iter;
+	hobj_t			*shape;
+	int			sm_count = 0;
+	int			obj_count = 0;
+
+	if ( !map->shapehm )
+		return 0;
+
+	InitClassSearchIterator( &iter, HManagerGetRootClass( map->shapehm ), "shape" );
+	for ( ; ( shape = SearchGetNextClass( &iter ) ); )
+	{
+		hpair_t		*pair;
+		const char	*col_mode = "bbox";
+
+		pair = FindHPair( shape, "tess_name" );
+		if ( !pair || strcmp( pair->value, "static_mesh" ) != 0 )
+			continue;
+
+		pair = FindHPair( shape, "collision" );
+		if ( pair )
+			col_mode = pair->value;
+
+		if ( !strcmp( col_mode, "none" ) )
+			continue;
+
+		if ( !strcmp( col_mode, "tri_prism" ) && map->glmesh )
+		{
+			hobj_t	*glmesh = FindClassType( shape, "glmesh" );
+			int	ofs_v = 0, num_v = 0, t;
+			vec3d_t	*verts;
+
+			if ( !glmesh )
+				continue;
+			EasyFindInt( &ofs_v, glmesh, "ofs_vertex" );
+			EasyFindInt( &num_v, glmesh, "num_vertex" );
+			verts = (vec3d_t *)&map->glmesh[ofs_v];
+
+			for ( t = 0; t + 2 < num_v; t += 3 )
+			{
+				if ( AddCSurfTriPrism( blockmap, verts[t], verts[t + 1], verts[t + 2] ) )
+					obj_count++;
+			}
+			sm_count++;
+		}
+		else
+		{
+			// Default: "bbox" -> 6-plane AABB solid hull
+			vec3d_t		bmin, bmax;
+			mapobject_t	*mapobj;
+			int		i;
+			static const fp_t ax_norms[6][3] = {
+				{  1.0f,  0.0f,  0.0f },
+				{ -1.0f,  0.0f,  0.0f },
+				{  0.0f,  1.0f,  0.0f },
+				{  0.0f, -1.0f,  0.0f },
+				{  0.0f,  0.0f,  1.0f },
+				{  0.0f,  0.0f, -1.0f }
+			};
+			fp_t		ax_dists[6];
+
+			if ( !FindHPair( shape, "min" ) || !FindHPair( shape, "max" ) )
+				continue;
+			EasyFindVec3d( bmin, shape, "min" );
+			EasyFindVec3d( bmax, shape, "max" );
+
+			ax_dists[0] =  bmax[0];
+			ax_dists[1] = -bmin[0];
+			ax_dists[2] =  bmax[1];
+			ax_dists[3] = -bmin[1];
+			ax_dists[4] =  bmax[2];
+			ax_dists[5] = -bmin[2];
+
+			mapobj = G_NewBlockmapObject( 6 );
+			IVec3dRint( mapobj->min, bmin );
+			IVec3dRint( mapobj->max, bmax );
+			for ( i = 0; i < 3; i++ )
+			{
+				mapobj->min[i] -= 16;
+				mapobj->max[i] += 16;
+			}
+			for ( i = 0; i < 6; i++ )
+			{
+				mapobj->planes[i].norm[0] = ax_norms[i][0];
+				mapobj->planes[i].norm[1] = ax_norms[i][1];
+				mapobj->planes[i].norm[2] = ax_norms[i][2];
+				mapobj->planes[i].dist = ax_dists[i];
+				mapobj->planes[i].surf_flags = BM_SURF_MAP_WALL;
+			}
+			G_BlockmapLinkObject( blockmap, mapobj );
+			U_ListInsertAtHead( &blockmap->obj_list, mapobj );
+			obj_count++;
+			sm_count++;
+		}
+	}
+
+	if ( sm_count > 0 )
+	{
+		printf( " + %d static_mesh collision shapes (%d hulls)", sm_count, obj_count );
+	}
+	return obj_count;
+}
+
 /*
   ==================================================
   Init blockmap from a game map
@@ -959,6 +1063,7 @@ void G_InitBlockmap( g_map_t *map )
 	
 	mapobjectnum += G_InitBlockmapCSurfs( blockmap, map );
 	mapobjectnum += G_InitBlockmapCFaces( blockmap, map );
+	mapobjectnum += G_InitBlockmapStaticMeshes( blockmap, map );
 	printf( " %d mapblocks with %d mapobjects and %d mapobjectrefs\n", blockmap->mapblocknum, mapobjectnum, linknodenum );
 	
 }

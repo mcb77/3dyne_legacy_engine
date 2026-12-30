@@ -422,7 +422,27 @@ void R_BE_ProcessCMDBuffer( void )
 			{
 				int	vidx = be_vrefs[i];
 				if ( be_colors )
-					glColor3fv( be_colors[i] );
+				{
+					if ( be_gloom_strength > 0.0f )
+					{
+						fp_t	eye_z = ( va[vidx][3] - 1.0f ) * ( 1.0f / FIX_UNITS );
+						fp_t	t, fr, fg, fb;
+						if ( eye_z < 0.0f ) eye_z = 0.0f;
+						t = eye_z / be_gloom_dist;
+						if ( t > 1.0f ) t = 1.0f;
+						fr = 1.0f - be_gloom_strength * t;
+						fg = 1.0f - be_gloom_strength * 0.94f * t;
+						fb = 1.0f - be_gloom_strength * 0.84f * t;
+						if ( fr < 0.08f ) fr = 0.08f;
+						if ( fg < 0.09f ) fg = 0.09f;
+						if ( fb < 0.11f ) fb = 0.11f;
+						glColor3f( be_colors[i][0] * fr, be_colors[i][1] * fg, be_colors[i][2] * fb );
+					}
+					else
+					{
+						glColor3fv( be_colors[i] );
+					}
+				}
 				else if ( be_gloom_strength > 0.0f )
 				{
 					fp_t	eye_z = ( va[vidx][3] - 1.0f ) * ( 1.0f / FIX_UNITS );

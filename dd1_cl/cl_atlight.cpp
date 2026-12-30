@@ -64,11 +64,13 @@ typedef enum
 	lightStyle_neon_broken1,
 	lightStyle_arc1,
 	lightStyle_fire1,
+	lightStyle_pulse_soft,
 
 	lightStyle_num
 } lightStyle;
 
 static const char style_str_sin_wave1[] = "ABCDEFGHIJKLMNOPPONMLKJIHGFEDCBA";
+static const char style_str_pulse_soft[] = "GHIJKLMNOPPONMLKJIHGFGHIJKLMNOPPONMLKJIHG";
 static const char style_str_fade_in1[] = "ABCDEFGHIJKLMNOPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP";
 static const char style_str_fade_out1[] = "PONMLKJIHGFEDCBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 static const char style_str_neon_broken1[] = "PAAPAPPAPAAAPAPPAAAAPAAPPPPAPAAAPAAPAAAAPAAPAAAAAAAAAPPPP";
@@ -194,7 +196,7 @@ static void InitLightFromClass( cl_at_light_t *light, hobj_t *light_obj )
 	}
 
 	//
-	// light style
+	// light style (supports named styles as well as legacy numeric IDs 1..9)
 	//
 
 	pair = FindHPair( light_obj, "style" );
@@ -202,11 +204,35 @@ static void InitLightFromClass( cl_at_light_t *light, hobj_t *light_obj )
 	{
 		light->style = lightStyle_none;
 	}
+	else if ( !strcmp( pair->value, "none" ) || !strcmp( pair->value, "default" ) )
+		light->style = lightStyle_none;
+	else if ( !strcmp( pair->value, "sin_wave1" ) || !strcmp( pair->value, "pulse" ) )
+		light->style = lightStyle_sin_wave1;
+	else if ( !strcmp( pair->value, "pulse_soft" ) )
+		light->style = lightStyle_pulse_soft;
+	else if ( !strcmp( pair->value, "fade_in1" ) )
+		light->style = lightStyle_fade_in1;
+	else if ( !strcmp( pair->value, "fade_out1" ) )
+		light->style = lightStyle_fade_out1;
+	else if ( !strcmp( pair->value, "fade_in_out1" ) )
+		light->style = lightStyle_fade_in_out1;
+	else if ( !strcmp( pair->value, "neon1" ) || !strcmp( pair->value, "neon" ) )
+		light->style = lightStyle_neon1;
+	else if ( !strcmp( pair->value, "neon_broken1" ) || !strcmp( pair->value, "neon_broken" ) || !strcmp( pair->value, "flicker" ) )
+		light->style = lightStyle_neon_broken1;
+	else if ( !strcmp( pair->value, "arc1" ) || !strcmp( pair->value, "arc" ) )
+		light->style = lightStyle_arc1;
+	else if ( !strcmp( pair->value, "fire1" ) || !strcmp( pair->value, "fire" ) )
+		light->style = lightStyle_fire1;
 	else
 	{
-		// fixme: use style names
-		light->style = (lightStyle)atoi( pair->value );
+		int v = atoi( pair->value );
+		if ( v >= 0 && v < lightStyle_num )
+			light->style = (lightStyle)v;
+		else
+			light->style = lightStyle_none;
 	}
+	light->random_choose = rand() % NUM_NEON_STYLE;
 
 
 	//
@@ -391,6 +417,19 @@ static void RunLight( cl_ati_t *atif )
 		}
 
 		//
+		// switch on style: pulse_soft (gentle eerie breathing pulse, 40%..100%)
+		//
+		else if ( light->style == lightStyle_pulse_soft )
+		{
+			int	style_len;
+			int	scale;
+
+			style_len = strlen( style_str_pulse_soft );
+			scale = (int)(style_str_pulse_soft[(time_since_last_change/64)%style_len] - 'A');
+			SetLightSource( light, scale/15.0, light->initial_color );
+		}
+
+		//
 		// switch on style: fade_in1, fade_in_out1
 		//
 		else if ( light->style == lightStyle_fade_in_out1 ||
@@ -494,6 +533,7 @@ static void RunLight( cl_ati_t *atif )
 		     light->style == lightStyle_fade_in1 ||
 		     light->style == lightStyle_arc1 ||
 		     light->style == lightStyle_fire1 ||
+		     light->style == lightStyle_pulse_soft ||
 		     light->style == lightStyle_neon_broken1 ||
 		     light->style == lightStyle_neon1 )
 		{

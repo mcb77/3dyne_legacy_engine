@@ -57,16 +57,19 @@
 #define MAX_CFACE_SHAPES		( 1024 )
 #define MAX_CSURF_SHAPES		( 1024 )
 #define MAX_MESHTILE_SHAPES		( 4096 )
+#define MAX_SKYMASK_SHAPES		( 2048 )
 
 int		r_sfaceshapenum;
 int		r_cfaceshapenum;
 int		r_csurfshapenum;
 int		r_meshtileshapenum;
+int		r_skymaskshapenum;
 
 shape_t		*r_sfaceshapes[MAX_SFACE_SHAPES];
 shape_t		*r_cfaceshapes[MAX_CFACE_SHAPES];
 shape_t		*r_csurfshapes[MAX_CSURF_SHAPES];
 shape_t		*r_meshtileshapes[MAX_MESHTILE_SHAPES];
+shape_t		*r_skymaskshapes[MAX_SKYMASK_SHAPES];
 
 
 /*
@@ -2342,6 +2345,119 @@ no_lightdef:
 
 /*
   ==============================
+  R_SetupStaticMeshShape
+
+  Baked per-vertex static environment model (Wavefront .obj packed into _glmesh_meshtile.bin)
+  ==============================
+*/
+shape_t * R_SetupStaticMeshShape( hobj_t *shape, g_map_t *map )
+{
+	hobj_t		*glmesh_obj;
+	hpair_t		*pair;
+	char		str[256];
+	g_resource_t	*gltex_res;
+	unitex_t	*uni;
+	layer_t		*layer;
+	shape_t		*shp;
+
+	glmesh_obj = FindClassType( shape, "glmesh" );
+	if ( !glmesh_obj )
+		__error( "missing class 'glmesh' in static_mesh shape '%s'\n", shape->name );
+
+	pair = FindHPair( shape, "texture" );
+	if ( !pair )
+		__error( "missing key 'texture' in static_mesh shape '%s'\n", shape->name );
+
+	sprintf( str, "gltex.%s", pair->value );
+	strcrpl( str, '/', '.' );
+	gltex_res = G_ResourceSearch( g_rs, str );
+	if ( !gltex_res )
+	{
+		__warning( "static_mesh '%s': texture '%s' not found, falling back to gltex.metal.metal11_3\n", shape->name, str );
+		gltex_res = G_ResourceSearch( g_rs, "gltex.metal.metal11_3" );
+		if ( !gltex_res )
+			return NULL;
+	}
+
+	Shape_BeginInstance();
+	Shape_SetPrimaryKey( StringToUnique( shape->name ) );
+	Shape_SetTesselation( ShapeTesselation_glmesh );
+	Shape_SetGLMesh( glmesh_obj, a_map->glmesh );
+
+	uni = UniTex_NewFrom_gltexres( gltex_res );
+
+	Layer_BeginInstance( (layerMode)(LayerMode_direct_uv | LayerMode_Texel01) );
+	{
+		layer_gl_state_t	*glstate;
+		glstate = NEWTYPE( layer_gl_state_t );
+		glstate->sfactor = GL_ONE;
+		glstate->dfactor = GL_ZERO;
+		glstate->flags = LAYER_STATE_FLAGS_DEPTH_MASK;
+		Layer_SetGLstate( glstate );
+	}
+	Layer_SetOrdinal( LAYER_TEXTURE_1 );
+	Layer_SetUniTex( uni );
+	layer = Layer_EndInstance();
+	Shape_AddLayer( layer );
+
+	shp = Shape_EndInstance();
+	shp->flags |= SHAPE_FLAGS_STATIC_MESH;
+	shp->u_lod = 1;
+	return shp;
+}
+
+/*
+  ==============================
+  R_SetupSkyMaskShape
+
+  Depth-only sky portal occluder: writes exact 3D depth of sky brush faces
+  so interior rooms physically behind low sky parapets never bleed over the skybox.
+  ==============================
+*/
+shape_t * R_SetupSkyMaskShape( hobj_t *shape, g_map_t *map )
+{
+	hobj_t		*polygon;
+	hobj_t		*plane;
+	vec3d_t		norm;
+	fp_t		dist;
+	int		pointnum, i;
+	shape_t		*shp;
+
+	polygon = FindClassType( shape, "polygon" );
+	if ( !polygon )
+		return NULL;
+
+	Shape_BeginInstance();
+	Shape_SetPrimaryKey( StringToUnique( shape->name ) );
+	Shape_SetTesselation( ShapeTesselation_simple_face );
+
+	plane = EasyLookupClsref( polygon, "plane", map->planehm );
+	EasyFindVec3d( norm, plane, "norm" );
+	EasyFindFloat( &dist, plane, "dist" );
+	Shape_SetPlaneHint( norm, dist );
+
+	EasyFindInt( &pointnum, polygon, "num" );
+	if ( pointnum < 3 )
+		return NULL;
+
+	Shape_SetCtrlPointNum( pointnum, 1 );
+	for ( i = 0; i < pointnum; i++ )
+	{
+		vec3d_t		v;
+		char		pstr[32];
+
+		sprintf( pstr, "%d", i );
+		EasyFindVec3d( v, polygon, pstr );
+		Shape_AddCtrlPoint( Shape_NewCtrlPointUV3fv( i, 0, v ) );
+	}
+
+	shp = Shape_EndInstance();
+	shp->flags |= SHAPE_FLAGS_IS_SKYMASK;
+	return shp;
+}
+
+/*
+  ==============================
   R_SetupShapes
 
   ==============================
@@ -2359,6 +2475,7 @@ void R_SetupShapes( g_map_t *map )
 	r_csurfshapenum = 0;
 	r_sfaceshapenum = 0;
 	r_meshtileshapenum = 0;
+	r_skymaskshapenum = 0;
 
 	shp = NULL;
 	shape_root = HManagerGetRootClass( map->shapehm );
@@ -2435,6 +2552,32 @@ void R_SetupShapes( g_map_t *map )
 			r_meshtileshapes[r_meshtileshapenum] = shp;
 			r_meshtileshapenum++;
 		}
+		else if ( !strcmp( pair->value, "static_mesh" ) )
+		{
+			if ( r_meshtileshapenum >= MAX_MESHTILE_SHAPES )
+				__error( "reached MAX_MESHTILE_SHAPES\n" );
+
+			shp = R_SetupStaticMeshShape( shape, map );
+
+			if ( !shp )
+				continue;
+
+			ShapeDB_InsertShape( a_map->shape_db, shp );
+			r_meshtileshapes[r_meshtileshapenum] = shp;
+			r_meshtileshapenum++;
+		}
+		else if ( !strcmp( pair->value, "sky_mask" ) )
+		{
+			if ( r_skymaskshapenum >= MAX_SKYMASK_SHAPES )
+				__error( "reached MAX_SKYMASK_SHAPES\n" );
+
+			shp = R_SetupSkyMaskShape( shape, map );
+			if ( !shp )
+				continue;
+
+			r_skymaskshapes[r_skymaskshapenum] = shp;
+			r_skymaskshapenum++;
+		}
 		else
 		{
 			__error( "unkown tesselation methode in shape '%s'\n", shape->name );
@@ -2445,6 +2588,7 @@ void R_SetupShapes( g_map_t *map )
 	printf( " %d curved face shapes\n", r_cfaceshapenum );
 	printf( " %d curved surface shapes\n", r_csurfshapenum );
 	printf( " %d meshtile shapes\n", r_meshtileshapenum );
+	printf( " %d sky mask shapes\n", r_skymaskshapenum );
 }
 
 
@@ -2483,5 +2627,11 @@ void R_CleanUpAllShapes( void )
 	{
 		Shape_CleanUp( r_meshtileshapes[i] );
 		FREE( r_meshtileshapes[i] );
+	}
+
+	for ( i = 0; i < r_skymaskshapenum; i++ )
+	{
+		Shape_CleanUp( r_skymaskshapes[i] );
+		FREE( r_skymaskshapes[i] );
 	}
 }
