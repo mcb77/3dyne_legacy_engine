@@ -449,6 +449,7 @@ void Layer_CreateTexCoords_direct_uv( layer_t *layer, mesh_t *mesh )
 	mesh_t		*tc_mesh;
 	vec2d_t		*m_tc;
 	int		tmp_int;
+	vec2d_t		tex_size = { 256.0f, 256.0f };
 
 	Mesh_GetIntBase( mesh, 1, &m_vrefnum, &m_vrefs );
 	Mesh_GetVec2dBase( mesh, 3, &m_uvnum, &m_uvs );
@@ -458,10 +459,22 @@ void Layer_CreateTexCoords_direct_uv( layer_t *layer, mesh_t *mesh )
 	tc_mesh = Mesh_EndInstance();
 	Mesh_GetVec2dBase( tc_mesh, 0, &tmp_int, &m_tc );
 
+	if ( layer->flags & LAYER_FLAGS_MODE_TEXEL0N )
+		UniTex_GetSize( layer->real_source, tex_size );
+
 	for ( i = 0; i < m_vrefnum; i++ )
 	{
 		vec2d_t		v;
 		Vec2dCopy( v, m_uvs[m_vrefs[i]] );
+		if ( layer->flags & LAYER_FLAGS_MODE_TEXEL0N )
+		{
+			v[0] *= tex_size[0];
+			v[1] *= tex_size[1];
+		}
+		if ( layer->tf2d_stack )
+		{
+			TF2D_StackCalc( layer->tf2d_stack, v, v );
+		}
 		if ( layer->flags & LAYER_FLAGS_MODE_TEXEL0N )
 			UniTex_RealTexCoord_0N( layer->real_source, m_tc[i], v );
 		else if ( layer->flags & LAYER_FLAGS_MODE_TEXEL01 )

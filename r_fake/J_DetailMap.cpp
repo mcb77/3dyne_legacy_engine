@@ -119,15 +119,23 @@ static shapeCtrlJobRes RunJob( shape_ctrl_job_t *jif )
 
 	COUNT_INCR( count_rf_num_vis_job );
 
-	d = Vec3dDotProduct( job->layer->shape->norm, r_origin ) - job->layer->shape->dist;
-
-	if ( d < 0.0 || d > job->fade_dist )
+	if ( job->layer->shape->flags & SHAPE_FLAGS_STATIC_MESH )
 	{
-		job->layer->ambient_color[C_A] = 0.0;
+		job->layer->detail_fade_dist = job->fade_dist;
+		job->layer->ambient_color[C_A] = (unsigned char)job->max_alpha;
 	}
 	else
 	{
-		job->layer->ambient_color[C_A] = (unsigned char)(job->max_alpha*(1.0-(d/job->fade_dist)));
+		d = Vec3dDotProduct( job->layer->shape->norm, r_origin ) - job->layer->shape->dist;
+
+		if ( d < 0.0 || d > job->fade_dist )
+		{
+			job->layer->ambient_color[C_A] = 0.0;
+		}
+		else
+		{
+			job->layer->ambient_color[C_A] = (unsigned char)(job->max_alpha*(1.0-(d/job->fade_dist)));
+		}
 	}
 
 leave:

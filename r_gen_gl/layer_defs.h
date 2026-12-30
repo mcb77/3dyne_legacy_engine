@@ -134,6 +134,9 @@ typedef struct layer_s
 	
 	// set by CreateTexCoords
 	mesh_t		*tc;
+
+	// per-vertex distance fade for DetailMap on static_mesh (>0 enables)
+	fp_t		detail_fade_dist;
 } layer_t;
 
 #endif

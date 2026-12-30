@@ -332,3 +332,22 @@ void UniTex_RealTexCoord_0N( unitex_t *uni, vec2d_t out, vec2d_t in )
 	}
 	
 }
+
+void UniTex_GetSize( unitex_t *uni, vec2d_t out )
+{
+	out[0] = 256.0f;
+	out[1] = 256.0f;
+
+	if ( !(uni->flags & UNITEX_FLAGS_TEXOBJ_CACHED) )
+		return;
+
+	if ( uni->flags & UNITEX_FLAGS_SOURCE_GLTEXRES )
+	{
+		g_resource_t *glres = (g_resource_t *)uni->real_source;
+		if ( glres && glres->res_cache )
+		{
+			out[0] = (fp_t)(((res_gltex_cache_t *)glres->res_cache)->width);
+			out[1] = (fp_t)(((res_gltex_cache_t *)glres->res_cache)->height);
+		}
+	}
+}

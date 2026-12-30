@@ -56,8 +56,10 @@ void R_BE_SetVrefArray( int vrefnum, int vref_array[] );
 void R_BE_SetColorArray( int colornum, vec3d_t color_array[] );
 void R_BE_SetTexcoordArray( int texcoordnum, vec2d_t texcoord_array[] );
 void R_BE_SetDistanceGloom( fp_t strength, fp_t dist, const unsigned char base_rgba[4] );
+void R_BE_SetDetailFade( fp_t fade_dist, const unsigned char base_rgba[4] );
 
 void R_BE_ProcessCMDBuffer( void );
+void R_BE_ProcessCMDBufferMist( fp_t strength, fp_t dist, fp_t mr, fp_t mg, fp_t mb, fp_t mist_height );
 
 void R_BE_ResetCounters( void );
 void R_BE_DumpCounters( void );

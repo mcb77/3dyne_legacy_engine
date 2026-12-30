@@ -56,5 +56,6 @@ int UniTex_GetGLtexobj( unitex_t *uni );
 
 void UniTex_RealTexCoord_01( unitex_t *uni, vec2d_t out, vec2d_t in );
 void UniTex_RealTexCoord_0N( unitex_t *uni, vec2d_t out, vec2d_t in );
+void UniTex_GetSize( unitex_t *uni, vec2d_t out );
 
 #endif

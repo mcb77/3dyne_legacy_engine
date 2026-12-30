@@ -49,6 +49,7 @@ static vec3d_t		be_origin;
 
 static bool_t	be_va_locked = false;
 static vec4d_t	be_va[R_BE_VERTEX_ARRAY_SIZE];
+static fp_t	be_wy[R_BE_VERTEX_ARRAY_SIZE];
 
 static int	be_cmdnum;
 static int	*be_cmds;
@@ -65,6 +66,8 @@ static vec2d_t	*be_texcoords;
 static fp_t	be_gloom_strength = 0.0f;
 static fp_t	be_gloom_dist = 900.0f;
 static fp_t	be_gloom_base[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+static fp_t	be_detail_fade_dist = 0.0f;
+static fp_t	be_detail_base[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
 
 #define FIX_UNITS	( 1.0/16.0 )
 
@@ -151,6 +154,7 @@ void R_BE_AppendVertexArray( int vertexnum, vec3d_t va[] )
 		be_va[be_vofs][1] = tmp[1] * 1.33;
 		be_va[be_vofs][2] = 1.0;
 		be_va[be_vofs][3] = 1.0 + tmp[2];
+		be_wy[be_vofs] = va[i][1];
 		
 		be_vofs++;
 		COUNT_INCR( count_be_num_transform );
@@ -296,6 +300,22 @@ void R_BE_SetDistanceGloom( fp_t strength, fp_t dist, const unsigned char base_r
 	}
 }
 
+void R_BE_SetDetailFade( fp_t fade_dist, const unsigned char base_rgba[4] )
+{
+	be_detail_fade_dist = fade_dist;
+	if ( base_rgba )
+	{
+		be_detail_base[0] = base_rgba[0] * (1.0f / 255.0f);
+		be_detail_base[1] = base_rgba[1] * (1.0f / 255.0f);
+		be_detail_base[2] = base_rgba[2] * (1.0f / 255.0f);
+		be_detail_base[3] = base_rgba[3] * (1.0f / 255.0f);
+	}
+	else
+	{
+		be_detail_base[0] = be_detail_base[1] = be_detail_base[2] = be_detail_base[3] = 1.0f;
+	}
+}
+
 
 /*
   ==============================
@@ -423,7 +443,19 @@ void R_BE_ProcessCMDBuffer( void )
 				int	vidx = be_vrefs[i];
 				if ( be_colors )
 				{
-					if ( be_gloom_strength > 0.0f )
+					if ( be_detail_fade_dist > 0.0f )
+					{
+						fp_t	eye_z = ( va[vidx][3] - 1.0f ) * ( 1.0f / FIX_UNITS );
+						fp_t	a;
+						if ( eye_z < 0.0f ) eye_z = 0.0f;
+						a = 1.0f - ( eye_z / be_detail_fade_dist );
+						if ( a < 0.0f ) a = 0.0f;
+						glColor4f( be_colors[i][0] * be_detail_base[0],
+							   be_colors[i][1] * be_detail_base[1],
+							   be_colors[i][2] * be_detail_base[2],
+							   be_detail_base[3] * a );
+					}
+					else if ( be_gloom_strength > 0.0f )
 					{
 						fp_t	eye_z = ( va[vidx][3] - 1.0f ) * ( 1.0f / FIX_UNITS );
 						fp_t	t, fr, fg, fb;
@@ -436,12 +468,25 @@ void R_BE_ProcessCMDBuffer( void )
 						if ( fr < 0.08f ) fr = 0.08f;
 						if ( fg < 0.09f ) fg = 0.09f;
 						if ( fb < 0.11f ) fb = 0.11f;
-						glColor3f( be_colors[i][0] * fr, be_colors[i][1] * fg, be_colors[i][2] * fb );
+						glColor3f( be_colors[i][0] * be_gloom_base[0] * fr,
+							   be_colors[i][1] * be_gloom_base[1] * fg,
+							   be_colors[i][2] * be_gloom_base[2] * fb );
 					}
 					else
 					{
-						glColor3fv( be_colors[i] );
+						glColor3f( be_colors[i][0] * be_gloom_base[0],
+							   be_colors[i][1] * be_gloom_base[1],
+							   be_colors[i][2] * be_gloom_base[2] );
 					}
+				}
+				else if ( be_detail_fade_dist > 0.0f )
+				{
+					fp_t	eye_z = ( va[vidx][3] - 1.0f ) * ( 1.0f / FIX_UNITS );
+					fp_t	a;
+					if ( eye_z < 0.0f ) eye_z = 0.0f;
+					a = 1.0f - ( eye_z / be_detail_fade_dist );
+					if ( a < 0.0f ) a = 0.0f;
+					glColor4f( be_detail_base[0], be_detail_base[1], be_detail_base[2], be_detail_base[3] * a );
 				}
 				else if ( be_gloom_strength > 0.0f )
 				{
@@ -501,4 +546,70 @@ void R_BE_ProcessCMDBuffer( void )
 //	glDisableClientState( GL_VERTEX_ARRAY );
 //	glDisableClientState( GL_COLOR_ARRAY );
 //	glDisableClientState( GL_TEXTURE_COORD_ARRAY );
+}
+
+/*
+  ==============================
+  R_BE_ProcessCMDBufferMist
+
+  Untextured atmospheric perspective veil blended at GL_EQUAL depth
+  with optional Roerich-style altitude stratification (denser valley mist,
+  crisper high peaks).
+  ==============================
+*/
+void R_BE_ProcessCMDBufferMist( fp_t strength, fp_t dist, fp_t mr, fp_t mg, fp_t mb, fp_t mist_height )
+{
+	int		i, j;
+	int		num;
+	int		cmd, *ptr, *end;
+	vec4d_t		*va;
+	fp_t		*wy;
+
+	if ( dist < 1.0f )
+		dist = 1.0f;
+
+	va = &be_va[be_vofs];
+	wy = &be_wy[be_vofs];
+
+	i = 0;
+	ptr = be_cmds;
+	end = &be_cmds[be_cmdnum];
+	for(;;)
+	{
+		if ( ptr >= end )
+			__error( "reached command buffer end\n" );
+
+		cmd = *ptr++;
+		if ( cmd == BE_CMD_END )
+			break;
+
+		num = *ptr++;
+		glBegin( glcmd_lut[cmd] );
+		for ( j = 0; j < num; j++, i++ )
+		{
+			int	vidx = be_vrefs[i];
+			fp_t	eye_z = ( va[vidx][3] - 1.0f ) * ( 1.0f / FIX_UNITS );
+			fp_t	t = ( eye_z - 140.0f ) / dist;
+			fp_t	f;
+
+			if ( t < 0.0f ) t = 0.0f;
+			if ( t > 1.0f ) t = 1.0f;
+
+			// Gentle foreground ramp so nearby structures stay crisp & high-contrast
+			f = strength * t * ( 0.35f + 0.65f * t );
+
+			if ( mist_height > 1.0f )
+			{
+				fp_t h = 1.0f - ( wy[vidx] + 40.0f ) / mist_height;
+				if ( h < 0.0f ) h = 0.0f;
+				if ( h > 1.0f ) h = 1.0f;
+				f *= ( 0.72f + 0.45f * h );
+				if ( f > strength ) f = strength;
+			}
+
+			glColor4f( mr, mg, mb, f );
+			glVertex4fv( va[vidx] );
+		}
+		glEnd();
+	}
 }

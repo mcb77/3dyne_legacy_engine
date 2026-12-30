@@ -322,8 +322,16 @@ void	Shader_MgrRender( shader_mgr_t *mgr )
 	static sh_var_t	*var_drawlightmap = NULL;
 	static sh_var_t	*var_gloom = NULL;
 	static sh_var_t	*var_gloom_dist = NULL;
+	static sh_var_t	*var_mist = NULL;
+	static sh_var_t	*var_mist_dist = NULL;
+	static sh_var_t	*var_mist_color = NULL;
+	static sh_var_t	*var_mist_height = NULL;
 	fp_t		gloom_strength = 0.0f;
 	fp_t		gloom_dist = 900.0f;
+	fp_t		mist_strength = 0.0f;
+	fp_t		mist_dist = 3200.0f;
+	fp_t		mist_height = 0.0f;
+	fp_t		mist_rgb[3] = { 0.05f, 0.07f, 0.16f };
 
 //	R_BE_ResetCounters();
 
@@ -339,11 +347,35 @@ void	Shader_MgrRender( shader_mgr_t *mgr )
 		var_gloom = SHP_GetVar( "r_gloom" );
 	if ( !var_gloom_dist )
 		var_gloom_dist = SHP_GetVar( "r_gloom_dist" );
+	if ( !var_mist )
+		var_mist = SHP_GetVar( "r_mist" );
+	if ( !var_mist_dist )
+		var_mist_dist = SHP_GetVar( "r_mist_dist" );
+	if ( !var_mist_color )
+		var_mist_color = SHP_GetVar( "r_mist_color" );
+	if ( !var_mist_height )
+		var_mist_height = SHP_GetVar( "r_mist_height" );
 
 	if ( var_gloom && var_gloom->fvalue > 0.0f )
 		gloom_strength = var_gloom->fvalue;
 	if ( var_gloom_dist && var_gloom_dist->fvalue > 1.0f )
 		gloom_dist = var_gloom_dist->fvalue;
+	if ( var_mist && var_mist->fvalue > 0.0f )
+		mist_strength = var_mist->fvalue;
+	if ( var_mist_dist && var_mist_dist->fvalue > 1.0f )
+		mist_dist = var_mist_dist->fvalue;
+	if ( var_mist_height && var_mist_height->fvalue > 0.0f )
+		mist_height = var_mist_height->fvalue;
+	if ( var_mist_color && var_mist_color->string[0] != '\0' )
+	{
+		float mr, mg, mb;
+		if ( sscanf( var_mist_color->string, "%f %f %f", &mr, &mg, &mb ) == 3 )
+		{
+			mist_rgb[0] = mr;
+			mist_rgb[1] = mg;
+			mist_rgb[2] = mb;
+		}
+	}
 
 	if ( var_drawtris->ivalue == 1 )
 	{
@@ -467,7 +499,10 @@ void	Shader_MgrRender( shader_mgr_t *mgr )
 					R_BE_SetVrefArray( m_vrefnum, m_vrefs );
 					R_BE_SetTexcoordArray( m_tcnum, m_tcs );
 
-					if ( shp->flags & SHAPE_FLAGS_STATIC_MESH )
+					if ( ( shp->flags & SHAPE_FLAGS_STATIC_MESH ) &&
+					     ( ( shader->ca->layers[i].glstate.sfactor == GL_ONE &&
+					         shader->ca->layers[i].glstate.dfactor == GL_ZERO ) ||
+					       layer->detail_fade_dist > 0.0f ) )
 					{
 						int		m_colornum;
 						vec3d_t		*m_colors;
@@ -478,28 +513,92 @@ void	Shader_MgrRender( shader_mgr_t *mgr )
 					{
 						R_BE_SetColorArray( 0, NULL );
 					}
-					
-					// Apply Doom COLORMAP-style distance gloom on base/specular passes
-					// (never double-apply on multiplicative diffuse/detail passes)
-					if ( gloom_strength > 0.0f &&
-					     !( shader->ca->layers[i].glstate.sfactor == GL_ZERO &&
-					        shader->ca->layers[i].glstate.dfactor == GL_SRC_COLOR ) )
+
+					if ( layer->detail_fade_dist > 0.0f )
 					{
-						R_BE_SetDistanceGloom( gloom_strength, gloom_dist, layer->ambient_color );
+						R_BE_SetDetailFade( layer->detail_fade_dist, layer->ambient_color );
+						R_BE_SetDistanceGloom( 0.0f, gloom_dist, layer->ambient_color );
 					}
 					else
 					{
-						R_BE_SetDistanceGloom( 0.0f, gloom_dist, layer->ambient_color );
-						glColor4ubv( layer->ambient_color );
+						R_BE_SetDetailFade( 0.0f, NULL );
+
+						// Apply Doom COLORMAP-style distance gloom on base/specular passes
+						// (never double-apply on multiplicative diffuse/detail passes)
+						if ( gloom_strength > 0.0f &&
+						     !( shader->ca->layers[i].glstate.sfactor == GL_ZERO &&
+						        shader->ca->layers[i].glstate.dfactor == GL_SRC_COLOR ) )
+						{
+							R_BE_SetDistanceGloom( gloom_strength, gloom_dist, layer->ambient_color );
+						}
+						else
+						{
+							R_BE_SetDistanceGloom( 0.0f, gloom_dist, layer->ambient_color );
+							glColor4ubv( layer->ambient_color );
+						}
 					}
 					
 					R_BE_ProcessCMDBuffer();	
 				}
 			}
 		}
+
+		// Outdoor Roerich atmospheric perspective mist pass over all opaque pass-0 geometry
+		if ( pass == 0 && mist_strength > 0.0f && var_drawtris->ivalue != 1 )
+		{
+			glDisable( GL_TEXTURE_2D );
+			glEnable( GL_BLEND );
+			glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
+			glDepthMask( GL_FALSE );
+			glDepthFunc( GL_EQUAL );
+			R_BE_SetColorArray( 0, NULL );
+			R_BE_SetDetailFade( 0.0f, NULL );
+			R_BE_SetDistanceGloom( 0.0f, 900.0f, NULL );
+
+			U_ListIterInit( &iter, mgr->shader_list );
+			for ( ; ( shader = (shader_t *)U_ListIterNext( &iter ) ) ; )
+			{
+				bool_t has_opaque_pass0 = false;
+				if ( shader->shape_ref_num <= 0 )
+					continue;
+				for ( i = 0; i < shader->ca->layernum; i++ )
+				{
+					int flags = shader->ca->layers[i].glstate.flags;
+					if ( ( flags & LAYER_STATE_FLAGS_DEPTH_MASK ) &&
+					     !( flags & ( LAYER_STATE_FLAGS_SHADE_P1 |
+					                  LAYER_STATE_FLAGS_SHADE_P2 |
+					                  LAYER_STATE_FLAGS_SHADE_P3 ) ) )
+					{
+						has_opaque_pass0 = true;
+						break;
+					}
+				}
+				if ( !has_opaque_pass0 )
+					continue;
+
+				for ( j = 0; j < shader->shape_ref_num; j++ )
+				{
+					shp = shader->shape_refs[j];
+					Mesh_GetIntBase( shp->mesh, 1, &m_vrefnum, &m_vrefs );
+					Mesh_GetIntBase( shp->mesh, 2, &m_cmdnum, &m_cmds );
+					R_BE_SetVertexOfs( shp->vofs );
+					R_BE_SetCMDBuffer( m_cmdnum, m_cmds );
+					R_BE_SetVrefArray( m_vrefnum, m_vrefs );
+					R_BE_ProcessCMDBufferMist( mist_strength, mist_dist,
+								   mist_rgb[0], mist_rgb[1], mist_rgb[2],
+								   mist_height );
+				}
+			}
+
+			glDepthFunc( GL_GEQUAL );
+			glDepthMask( GL_TRUE );
+			glBlendFunc( GL_ONE, GL_ZERO );
+			glEnable( GL_TEXTURE_2D );
+		}
 	}
 
 	R_BE_SetColorArray( 0, NULL );
+	R_BE_SetDetailFade( 0.0f, NULL );
 	R_BE_SetDistanceGloom( 0.0f, 900.0f, NULL );
 }
 

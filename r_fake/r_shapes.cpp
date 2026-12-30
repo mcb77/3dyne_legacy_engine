@@ -2348,6 +2348,125 @@ no_lightdef:
 
 /*
   ==============================
+  R_SetupStaticMeshLayer / MultiLayer
+
+  ==============================
+*/
+static void R_SetupStaticMeshLayer( hobj_t *layer )
+{
+	g_resource_t		*gltex_res;
+	unitex_t		*uni;
+	tf2d_stack_t		*tf2d_stack;
+	hpair_t			*pair;
+	layer_gl_state_t	*glstate;
+	layer_t			*l;
+	hobj_search_iterator_t	iter;
+	hobj_t			*job;
+	vec2d_t			scale2 = { 1.0f, 1.0f };
+	color_rgba_t		color = { 255, 255, 255, 255 };
+
+	pair = FindHPair( layer, "scale" );
+	if ( pair )
+		HPairCastToVec2d( scale2, pair );
+
+	pair = FindHPair( layer, "color" );
+	if ( pair )
+	{
+		int	i;
+		vec3d_t	v;
+		HPairCastToVec3d( v, pair );
+		for ( i = 0; i < 3; i++ )
+		{
+			if ( v[i] < 0.0f ) v[i] = 0.0f;
+			if ( v[i] > 1.0f ) v[i] = 1.0f;
+			color[i] = (unsigned char)(v[i] * 255.0f);
+		}
+	}
+
+	pair = FindHPair( layer, "alpha" );
+	if ( pair )
+	{
+		fp_t a;
+		HPairCastToFloat( &a, pair );
+		if ( a < 0.0f ) a = 0.0f;
+		if ( a > 1.0f ) a = 1.0f;
+		color[3] = (unsigned char)(a * 255.0f);
+	}
+
+	pair = FindHPair( layer, "gltex_res" );
+	if ( !pair )
+		__error( "missing key 'gltex_res' in static_mesh multilayer\n" );
+	gltex_res = G_ResourceSearch( g_rs, pair->value );
+	if ( !gltex_res )
+		__error( "can't find gltex resource '%s' in static_mesh multilayer\n", pair->value );
+
+	uni = UniTex_NewFrom_gltexres( gltex_res );
+
+	glstate = NEWTYPE( layer_gl_state_t );
+	pair = FindHPair( layer, "sfactor" );
+	if ( !pair )
+		__error( "missing key 'sfactor'\n" );
+	if ( !strcmp( pair->value, "GL_ONE" ) ) glstate->sfactor = GL_ONE;
+	else if ( !strcmp( pair->value, "GL_ZERO" ) ) glstate->sfactor = GL_ZERO;
+	else if ( !strcmp( pair->value, "GL_SRC_COLOR" ) ) glstate->sfactor = GL_SRC_COLOR;
+	else if ( !strcmp( pair->value, "GL_SRC_ALPHA" ) ) glstate->sfactor = GL_SRC_ALPHA;
+	else __error( "unknown sfactor '%s'\n", pair->value );
+
+	pair = FindHPair( layer, "dfactor" );
+	if ( !pair )
+		__error( "missing key 'dfactor'\n" );
+	if ( !strcmp( pair->value, "GL_ONE" ) ) glstate->dfactor = GL_ONE;
+	else if ( !strcmp( pair->value, "GL_ZERO" ) ) glstate->dfactor = GL_ZERO;
+	else if ( !strcmp( pair->value, "GL_ONE_MINUS_SRC_ALPHA" ) ) glstate->dfactor = GL_ONE_MINUS_SRC_ALPHA;
+	else __error( "unknown dfactor '%s'\n", pair->value );
+
+	glstate->flags = ( glstate->sfactor == GL_ONE && glstate->dfactor == GL_ZERO )
+		? LAYER_STATE_FLAGS_DEPTH_MASK : 0;
+
+	Layer_BeginInstance( (layerMode)(LayerMode_direct_uv | LayerMode_Texel0N) );
+	Layer_SetGLstate( glstate );
+	Layer_SetOrdinal( atoi( layer->name ) );
+	Layer_SetUniTex( uni );
+	Layer_SetAmbientColor( color );
+
+	tf2d_stack = NEWTYPE( tf2d_stack_t );
+	TF2D_InitStack( tf2d_stack );
+	Layer_SetTF2DStack( tf2d_stack );
+
+	if ( fabs( scale2[0] - 1.0f ) > 1e-4f || fabs( scale2[1] - 1.0f ) > 1e-4f )
+	{
+		tf2d_t		*tf2d;
+		tf2d_scale_t	*tf2d_scale;
+		vec2d_t		inv_s;
+		inv_s[0] = ( fabs( scale2[0] ) > 1e-5f ) ? ( 1.0f / scale2[0] ) : 1.0f;
+		inv_s[1] = ( fabs( scale2[1] ) > 1e-5f ) ? ( 1.0f / scale2[1] ) : 1.0f;
+		tf2d = TF2D_CreateScale();
+		tf2d_scale = TF2D_IsScale( tf2d );
+		Vec2dCopy( tf2d_scale->scale, inv_s );
+		TF2D_StackPush( tf2d_stack, tf2d );
+	}
+
+	l = Layer_EndInstance();
+	Shape_AddLayer( l );
+
+	InitClassSearchIterator( &iter, layer, "job" );
+	for ( ; ( job = SearchGetNextClass( &iter ) ); )
+	{
+		if ( !strcmp( job->name, "ModulateAlpha" ) )
+			R_RegisterShapeCtrlJob( ShapeCtrlJob_Create_ModulateAlpha( job, l ) );
+		else if ( !strcmp( job->name, "ModulateColor" ) )
+			R_RegisterShapeCtrlJob( ShapeCtrlJob_Create_ModulateColor( job, l ) );
+		else if ( !strcmp( job->name, "ShiftTexCoord" ) )
+			R_RegisterShapeCtrlJob( ShapeCtrlJob_Create_ShiftTexCoord( job, l ) );
+		else if ( !strcmp( job->name, "DetailMap" ) )
+			R_RegisterShapeCtrlJob( ShapeCtrlJob_Create_DetailMap( job, l ) );
+		else
+			__warning( "static_mesh: ignoring unsupported ShapeCtrlJob '%s'\n", job->name );
+	}
+}
+
+/*
+  ==============================
   R_SetupStaticMeshShape
 
   Baked per-vertex static environment model (Wavefront .obj packed into _glmesh_meshtile.bin)
@@ -2357,11 +2476,14 @@ shape_t * R_SetupStaticMeshShape( hobj_t *shape, g_map_t *map )
 {
 	hobj_t		*glmesh_obj;
 	hpair_t		*pair;
+	hpair_t		*tess_pair;
+	hobj_t		*multilayer = NULL;
 	char		str[256];
 	g_resource_t	*gltex_res;
 	unitex_t	*uni;
 	layer_t		*layer;
 	shape_t		*shp;
+	bool_t		is_sky_mesh = false;
 
 	glmesh_obj = FindClassType( shape, "glmesh" );
 	if ( !glmesh_obj )
@@ -2371,37 +2493,58 @@ shape_t * R_SetupStaticMeshShape( hobj_t *shape, g_map_t *map )
 	if ( !pair )
 		__error( "missing key 'texture' in static_mesh shape '%s'\n", shape->name );
 
-	sprintf( str, "gltex.%s", pair->value );
-	strcrpl( str, '/', '.' );
-	gltex_res = G_ResourceSearch( g_rs, str );
-	if ( !gltex_res )
-	{
-		__warning( "static_mesh '%s': texture '%s' not found, falling back to gltex.metal.metal11_3\n", shape->name, str );
-		gltex_res = G_ResourceSearch( g_rs, "gltex.metal.metal11_3" );
-		if ( !gltex_res )
-			return NULL;
-	}
+	tess_pair = FindHPair( shape, "tess_name" );
+	if ( tess_pair && !strcmp( tess_pair->value, "sky_mesh" ) )
+		is_sky_mesh = true;
+
+	if ( !is_sky_mesh && map && map->multilayerhm )
+		multilayer = HManagerSearchClassName( map->multilayerhm, pair->value );
 
 	Shape_BeginInstance();
 	Shape_SetPrimaryKey( StringToUnique( shape->name ) );
 	Shape_SetTesselation( ShapeTesselation_glmesh );
 	Shape_SetGLMesh( glmesh_obj, a_map->glmesh );
 
-	uni = UniTex_NewFrom_gltexres( gltex_res );
-
-	Layer_BeginInstance( (layerMode)(LayerMode_direct_uv | LayerMode_Texel01) );
+	if ( multilayer )
 	{
-		layer_gl_state_t	*glstate;
-		glstate = NEWTYPE( layer_gl_state_t );
-		glstate->sfactor = GL_ONE;
-		glstate->dfactor = GL_ZERO;
-		glstate->flags = LAYER_STATE_FLAGS_DEPTH_MASK;
-		Layer_SetGLstate( glstate );
+		hobj_search_iterator_t	iter;
+		hobj_t			*ml_layer;
+
+		InitClassSearchIterator( &iter, multilayer, "layer" );
+		for ( ; ( ml_layer = SearchGetNextClass( &iter ) ); )
+		{
+			R_SetupStaticMeshLayer( ml_layer );
+		}
 	}
-	Layer_SetOrdinal( LAYER_TEXTURE_1 );
-	Layer_SetUniTex( uni );
-	layer = Layer_EndInstance();
-	Shape_AddLayer( layer );
+	else
+	{
+		sprintf( str, "gltex.%s", pair->value );
+		strcrpl( str, '/', '.' );
+		gltex_res = G_ResourceSearch( g_rs, str );
+		if ( !gltex_res )
+		{
+			__warning( "static_mesh '%s': texture '%s' not found, falling back to gltex.metal.metal11_3\n", shape->name, str );
+			gltex_res = G_ResourceSearch( g_rs, "gltex.metal.metal11_3" );
+			if ( !gltex_res )
+				return NULL;
+		}
+
+		uni = UniTex_NewFrom_gltexres( gltex_res );
+
+		Layer_BeginInstance( (layerMode)(LayerMode_direct_uv | LayerMode_Texel01) );
+		{
+			layer_gl_state_t	*glstate;
+			glstate = NEWTYPE( layer_gl_state_t );
+			glstate->sfactor = GL_ONE;
+			glstate->dfactor = GL_ZERO;
+			glstate->flags = LAYER_STATE_FLAGS_DEPTH_MASK;
+			Layer_SetGLstate( glstate );
+		}
+		Layer_SetOrdinal( LAYER_TEXTURE_1 );
+		Layer_SetUniTex( uni );
+		layer = Layer_EndInstance();
+		Shape_AddLayer( layer );
+	}
 
 	shp = Shape_EndInstance();
 	shp->flags |= SHAPE_FLAGS_STATIC_MESH;

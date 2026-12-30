@@ -841,10 +841,14 @@ void G_InitMap( g_map_t *map )
 	sprintf( path, "world/%s.d/fake", tmp->string );
 	SHV_Printf( "path: '%s'\n", path );
 
-	// Load per-map atmospheric settings (skybox, distance gloom) from ats.hobj sector
+	// Load per-map atmospheric settings (skybox, distance gloom, outdoor horizon mist) from ats.hobj sector
 	SHP_SetVar( "r_sky", "hollow2", 0 );
 	SHP_SetVar( "r_gloom", "0", 0 );
 	SHP_SetVar( "r_gloom_dist", "900", 0 );
+	SHP_SetVar( "r_mist", "0", 0 );
+	SHP_SetVar( "r_mist_dist", "3200", 0 );
+	SHP_SetVar( "r_mist_color", "0.05 0.07 0.16", 0 );
+	SHP_SetVar( "r_mist_height", "0", 0 );
 	{
 		char		ats_path[256];
 		tokenstream_t	*ats_ts;
@@ -869,6 +873,16 @@ void G_InitMap( g_map_t *map )
 						SHP_SetVar( "r_gloom", p->value, 0 );
 					if ( ( p = FindHPair( sec, "gloom_dist" ) ) )
 						SHP_SetVar( "r_gloom_dist", p->value, 0 );
+					if ( ( p = FindHPair( sec, "mist" ) ) )
+						SHP_SetVar( "r_mist", p->value, 0 );
+					if ( ( p = FindHPair( sec, "mist_dist" ) ) )
+						SHP_SetVar( "r_mist_dist", p->value, 0 );
+					if ( ( p = FindHPair( sec, "mist_color" ) ) )
+						SHP_SetVar( "r_mist_color", p->value, 0 );
+					else if ( ( p = FindHPair( sec, "horizon_color" ) ) )
+						SHP_SetVar( "r_mist_color", p->value, 0 );
+					if ( ( p = FindHPair( sec, "mist_height" ) ) )
+						SHP_SetVar( "r_mist_height", p->value, 0 );
 				}
 				DeepDestroyClass( ats_root );
 			}
