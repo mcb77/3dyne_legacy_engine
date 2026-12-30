@@ -276,6 +276,7 @@ void G_RejectMap( g_map_t *map )
 #define G_MAX_HAZARD_MATS	( 64 )
 #define G_MAX_HAZARD_VERTS	( 32 )
 #define G_MAX_HAZARD_ZONES	( 256 )
+#define G_MAX_HAZARD_MESHES	( 32 )
 
 typedef struct g_hazard_mat_s
 {
@@ -300,10 +301,23 @@ typedef struct g_hazard_zone_s
 	fp_t		vz[G_MAX_HAZARD_VERTS];
 } g_hazard_zone_t;
 
+typedef struct g_hazard_mesh_s
+{
+	hazardType	type;
+	fp_t		damage;
+	int		damage_interval;
+	fp_t		drag;
+	vec3d_t		min, max;
+	vec3d_t		*verts;
+	int		num_tris;
+} g_hazard_mesh_t;
+
 typedef struct g_hazard_table_s
 {
 	int		num_zones;
 	g_hazard_zone_t	zones[G_MAX_HAZARD_ZONES];
+	int		num_meshes;
+	g_hazard_mesh_t	meshes[G_MAX_HAZARD_MESHES];
 } g_hazard_table_t;
 
 static bool_t PointInPolyXZ( fp_t px, fp_t pz, const g_hazard_zone_t *z )
@@ -531,7 +545,85 @@ void G_InitHazards( g_map_t *map )
 		tbl->num_zones++;
 	}
 
-	SHV_Printf( " ... %d hazard zones from textures/material.hobj\n", tbl->num_zones );
+	// Also register static_mesh hazard surfaces (e.g. sloped molten lava/slime brooks)
+	// by mapping their texture ident through textures/texture_material.hobj -> material.hobj
+	if ( map->glmesh )
+	{
+		hobj_t	*tm_root = NULL;
+		ts = BeginTokenStream( "textures/texture_material.hobj" );
+		if ( ts )
+		{
+			tm_root = ReadClass( ts );
+			EndTokenStream( ts );
+		}
+
+		if ( tm_root )
+		{
+			InitClassSearchIterator( &iter, HManagerGetRootClass( map->shapehm ), "shape" );
+			for ( ; ( obj = SearchGetNextClass( &iter ) ) && tbl->num_meshes < G_MAX_HAZARD_MESHES; )
+			{
+				hpair_t		*p_tess = FindHPair( obj, "tess_name" );
+				hpair_t		*p_tex, *p_tm;
+				hobj_t		*glmesh;
+				int		ofs_v = 0, num_v = 0, mi;
+				g_hazard_mat_t	*m = NULL;
+				g_hazard_mesh_t	*hm;
+
+				if ( !p_tess || strcmp( p_tess->value, "static_mesh" ) != 0 )
+					continue;
+				p_tex = FindHPair( obj, "texture" );
+				if ( !p_tex )
+					continue;
+				p_tm = FindHPair( tm_root, p_tex->value );
+				if ( !p_tm )
+					continue;
+
+				for ( mi = 0; mi < num_mats; mi++ )
+				{
+					if ( !strcmp( p_tm->value, mats[mi].name ) )
+					{
+						m = &mats[mi];
+						break;
+					}
+				}
+				if ( !m )
+					continue;
+
+				glmesh = FindClassType( obj, "glmesh" );
+				if ( !glmesh )
+					continue;
+				EasyFindInt( &ofs_v, glmesh, "ofs_vertex" );
+				EasyFindInt( &num_v, glmesh, "num_vertex" );
+				if ( num_v < 3 )
+					continue;
+
+				hm = &tbl->meshes[tbl->num_meshes];
+				hm->type = m->type;
+				hm->damage = m->damage;
+				hm->damage_interval = m->damage_interval;
+				hm->drag = m->drag;
+				hm->verts = (vec3d_t *)&map->glmesh[ofs_v];
+				hm->num_tris = num_v / 3;
+				if ( FindHPair( obj, "min" ) && FindHPair( obj, "max" ) )
+				{
+					EasyFindVec3d( hm->min, obj, "min" );
+					EasyFindVec3d( hm->max, obj, "max" );
+				}
+				else
+				{
+					int k;
+					Vec3dInitBB( hm->min, hm->max, 999999.0f );
+					for ( k = 0; k < num_v; k++ )
+						Vec3dAddToBB( hm->min, hm->max, hm->verts[k] );
+				}
+				tbl->num_meshes++;
+			}
+
+			DeepDestroyClass( tm_root );
+		}
+	}
+
+	SHV_Printf( " ... %d hazard zones + %d hazard meshes from textures/material.hobj\n", tbl->num_zones, tbl->num_meshes );
 	map->hazards = tbl;
 }
 
@@ -558,7 +650,7 @@ void G_TestHazard( g_map_t *map, vec3d_t min, vec3d_t max, g_hazard_info_t *out 
 		return;
 
 	tbl = (g_hazard_table_t *)map->hazards;
-	if ( tbl->num_zones <= 0 )
+	if ( tbl->num_zones <= 0 && tbl->num_meshes <= 0 )
 		return;
 
 	cx = 0.5f * ( min[0] + max[0] );
@@ -604,6 +696,86 @@ void G_TestHazard( g_map_t *map, vec3d_t min, vec3d_t max, g_hazard_info_t *out 
 			out->damage_interval = z->damage_interval;
 			out->drag = z->drag;
 			out->surface_y = z->surface_y;
+		}
+	}
+
+	// Test static_mesh liquid/lava brooks (supports sloped 3D terrain streams!)
+	for ( i = 0; i < tbl->num_meshes; i++ )
+	{
+		const g_hazard_mesh_t	*hm = &tbl->meshes[i];
+		int			t, p;
+		bool_t			hit = false;
+		fp_t			hit_surf_y = 0.0f;
+
+		if ( max[0] < hm->min[0] || min[0] > hm->max[0] ||
+		     max[2] < hm->min[2] || min[2] > hm->max[2] ||
+		     max[1] < hm->min[1] - 48.0f || min[1] > hm->max[1] + 10.0f )
+			continue;
+
+		for ( t = 0; t < hm->num_tris && !hit; t++ )
+		{
+			const fp_t *v0 = hm->verts[t * 3 + 0];
+			const fp_t *v1 = hm->verts[t * 3 + 1];
+			const fp_t *v2 = hm->verts[t * 3 + 2];
+			fp_t tmin_x = v0[0], tmax_x = v0[0];
+			fp_t tmin_z = v0[2], tmax_z = v0[2];
+			fp_t e1x, e1z, e2x, e2z, denom, inv_d;
+
+			if ( v1[0] < tmin_x ) tmin_x = v1[0];
+			if ( v1[0] > tmax_x ) tmax_x = v1[0];
+			if ( v2[0] < tmin_x ) tmin_x = v2[0];
+			if ( v2[0] > tmax_x ) tmax_x = v2[0];
+			if ( max[0] < tmin_x || min[0] > tmax_x )
+				continue;
+
+			if ( v1[2] < tmin_z ) tmin_z = v1[2];
+			if ( v1[2] > tmax_z ) tmax_z = v1[2];
+			if ( v2[2] < tmin_z ) tmin_z = v2[2];
+			if ( v2[2] > tmax_z ) tmax_z = v2[2];
+			if ( max[2] < tmin_z || min[2] > tmax_z )
+				continue;
+
+			e1x = v1[0] - v0[0]; e1z = v1[2] - v0[2];
+			e2x = v2[0] - v0[0]; e2z = v2[2] - v0[2];
+			denom = e1x * e2z - e1z * e2x;
+			if ( fabs( denom ) < 1e-4f )
+				continue;
+			inv_d = 1.0f / denom;
+
+			for ( p = 0; p < 5; p++ )
+			{
+				fp_t px = sx[p] - v0[0];
+				fp_t pz = sz[p] - v0[2];
+				fp_t u = ( px * e2z - pz * e2x ) * inv_d;
+				fp_t v = ( e1x * pz - e1z * px ) * inv_d;
+				fp_t w = 1.0f - u - v;
+				fp_t sy;
+
+				if ( u < 0.0f || v < 0.0f || w < 0.0f )
+					continue;
+
+				sy = w * v0[1] + u * v1[1] + v * v2[1];
+				if ( min[1] <= sy + 8.0f && max[1] >= sy - 48.0f )
+				{
+					hit = true;
+					hit_surf_y = sy;
+					break;
+				}
+			}
+		}
+
+		if ( !hit )
+			continue;
+
+		if ( out->type == hazardType_none ||
+		     hm->damage > out->damage ||
+		     ( hm->damage == out->damage && hm->type > out->type ) )
+		{
+			out->type = hm->type;
+			out->damage = hm->damage;
+			out->damage_interval = hm->damage_interval;
+			out->drag = hm->drag;
+			out->surface_y = hit_surf_y;
 		}
 	}
 }
