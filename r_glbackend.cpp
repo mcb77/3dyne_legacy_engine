@@ -425,7 +425,7 @@ void R_BE_ProcessCMDBuffer( void )
 					glColor3fv( be_colors[i] );
 				else if ( be_gloom_strength > 0.0f )
 				{
-					fp_t	eye_z = va[vidx][3] - 1.0f;
+					fp_t	eye_z = ( va[vidx][3] - 1.0f ) * ( 1.0f / FIX_UNITS );
 					fp_t	t, fr, fg, fb;
 					if ( eye_z < 0.0f ) eye_z = 0.0f;
 					t = eye_z / be_gloom_dist;
