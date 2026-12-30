@@ -852,18 +852,50 @@ static int G_InitBlockmapStaticMeshes( blockmap_t *blockmap, g_map_t *map )
 		if ( !strcmp( col_mode, "tri_prism" ) && map->glmesh )
 		{
 			hobj_t	*glmesh = FindClassType( shape, "glmesh" );
-			int	ofs_v = 0, num_v = 0, t;
-			vec3d_t	*verts;
+			int	ofs_v = 0, num_v = 0, ofs_n = 0, num_n = 0, t;
+			vec3d_t	*verts, *norms = NULL;
 
 			if ( !glmesh )
 				continue;
 			EasyFindInt( &ofs_v, glmesh, "ofs_vertex" );
 			EasyFindInt( &num_v, glmesh, "num_vertex" );
 			verts = (vec3d_t *)&map->glmesh[ofs_v];
+			if ( FindHPair( glmesh, "ofs_normal" ) && FindHPair( glmesh, "num_normal" ) )
+			{
+				EasyFindInt( &ofs_n, glmesh, "ofs_normal" );
+				EasyFindInt( &num_n, glmesh, "num_normal" );
+				if ( num_n == num_v )
+					norms = (vec3d_t *)&map->glmesh[ofs_n];
+			}
 
 			for ( t = 0; t + 2 < num_v; t += 3 )
 			{
-				if ( AddCSurfTriPrism( blockmap, verts[t], verts[t + 1], verts[t + 2] ) )
+				vec3d_t	ab, ac, fn, tri[3];
+				fp_t	flen;
+
+				Vec3dSub( ab, verts[t + 1], verts[t] );
+				Vec3dSub( ac, verts[t + 2], verts[t] );
+				Vec3dCrossProduct( fn, ab, ac );
+				flen = Vec3dLen( fn );
+				if ( flen < 0.01f )
+					continue;
+				Vec3dScale( fn, 1.0f / flen, fn );
+
+				// Align front normal with stored vertex normals so prism extrudes strictly inward
+				if ( norms )
+				{
+					vec3d_t	vn;
+					vn[0] = norms[t][0] + norms[t + 1][0] + norms[t + 2][0];
+					vn[1] = norms[t][1] + norms[t + 1][1] + norms[t + 2][1];
+					vn[2] = norms[t][2] + norms[t + 1][2] + norms[t + 2][2];
+					if ( Vec3dDotProduct( fn, vn ) < 0.0f )
+						Vec3dFlip( fn, fn );
+				}
+
+				Vec3dCopy( tri[0], verts[t] );
+				Vec3dCopy( tri[1], verts[t + 1] );
+				Vec3dCopy( tri[2], verts[t + 2] );
+				if ( AddCSurfPolygonPrism( blockmap, tri, 3, fn ) )
 					obj_count++;
 			}
 			sm_count++;

@@ -1642,6 +1642,23 @@ void R_InvalidateAllUnitex( void )
 
 		shp->flags &= ~SHAPE_FLAGS_IS_VALID;
 	}
+
+	for ( i = 0; i < r_skymeshshapenum; i++ )
+	{
+		u_list_iter_t		iter;
+		layer_t			*layer;
+
+		shp = r_skymeshshapes[i];
+
+		U_ListIterInit( &iter, shp->layer_list );
+		for ( ; ( layer = (layer_t *)U_ListIterNext( &iter ) ) ; )
+		{
+			UniTex_TryToInvalidate( layer->real_source );
+			Layer_FreeTexCoords( layer );
+		}
+
+		shp->flags &= ~SHAPE_FLAGS_IS_VALID;
+	}
 }
 
 void R_ValidateShapeMesh( void )
@@ -2478,6 +2495,131 @@ static void R_RenderModels( void )
 	glColor4f( 1.0f, 1.0f, 1.0f, 1.0f );
 }
 
+void R_RenderSkyMeshes( void )
+{
+	int		i, start;
+	shape_t		*shp;
+	vec3d_t		*m_verts;
+	vec3d_t		*m_colors;
+	vec2d_t		*m_tcs;
+	int		*m_vrefs;
+	int		*m_cmds;
+	int		m_vertexnum, m_colornum, m_tcnum, m_vrefnum, m_cmdnum;
+	int		last_texobj = -1;
+
+	if ( r_skymeshshapenum <= 0 )
+		return;
+
+	// Lazy-validate mesh, texture, and direct UVs for distant 3D sky backdrop meshes
+	for ( i = 0; i < r_skymeshshapenum; i++ )
+	{
+		u_list_iter_t	iter;
+		layer_t		*layer;
+
+		shp = r_skymeshshapes[i];
+		if ( !shp->mesh )
+			Tess_CreateMesh( shp );
+
+		U_ListIterInit( &iter, shp->layer_list );
+		for ( ; ( layer = (layer_t *)U_ListIterNext( &iter ) ); )
+		{
+			if ( !UniTex_IsValid( layer->real_source ) )
+				UniTex_TryToValidate( layer->real_source );
+			if ( !layer->tc )
+				Layer_CreateTexCoords( layer, shp->mesh );
+		}
+	}
+
+	// Render distant 3D crater mountains in their own depth pass after skybox
+	glClearDepth( 0.0 );
+	glClear( GL_DEPTH_BUFFER_BIT );
+	glColorMask( GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE );
+	glDepthMask( GL_TRUE );
+	glEnable( GL_DEPTH_TEST );
+	glDepthFunc( GL_GEQUAL );
+	glDisable( GL_BLEND );
+	glEnable( GL_TEXTURE_2D );
+	glTexEnvi( GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE );
+	glPolygonMode( GL_FRONT_AND_BACK, GL_FILL );
+
+	start = 0;
+	while ( start < r_skymeshshapenum )
+	{
+		int	batch_verts = 0;
+		int	end = start;
+
+		R_BE_SetVertexOfs( 0 );
+		while ( end < r_skymeshshapenum )
+		{
+			shp = r_skymeshshapes[end];
+			if ( !shp->mesh )
+			{
+				end++;
+				continue;
+			}
+			Mesh_GetVec3dBase( shp->mesh, 0, &m_vertexnum, &m_verts );
+			if ( batch_verts > 0 && batch_verts + m_vertexnum >= R_BE_VERTEX_ARRAY_SIZE )
+				break;
+			shp->vofs = R_BE_GetVertexOfs();
+			R_BE_AppendVertexArray( m_vertexnum, m_verts );
+			batch_verts += m_vertexnum;
+			end++;
+		}
+
+		if ( batch_verts > 0 )
+		{
+			R_BE_LockVertexArray();
+			R_BE_ResetLocalBuffers();
+			R_BE_SetDistanceGloom( 0.0f, 900.0f, NULL );
+
+			for ( i = start; i < end; i++ )
+			{
+				u_list_iter_t	iter;
+				layer_t		*layer;
+				int		texobj;
+
+				shp = r_skymeshshapes[i];
+				if ( !shp->mesh )
+					continue;
+				U_ListIterInit( &iter, shp->layer_list );
+				layer = (layer_t *)U_ListIterNext( &iter );
+				if ( !layer || !layer->tc )
+					continue;
+
+				texobj = UniTex_GetGLtexobj( layer->real_source );
+				if ( texobj != last_texobj )
+				{
+					glBindTexture( GL_TEXTURE_2D, texobj );
+					last_texobj = texobj;
+				}
+
+				Mesh_GetIntBase( shp->mesh, 1, &m_vrefnum, &m_vrefs );
+				Mesh_GetIntBase( shp->mesh, 2, &m_cmdnum, &m_cmds );
+				Mesh_GetVec2dBase( layer->tc, 0, &m_tcnum, &m_tcs );
+				Mesh_GetVec3dBase( shp->mesh, 4, &m_colornum, &m_colors );
+
+				R_BE_SetVertexOfs( shp->vofs );
+				R_BE_SetCMDBuffer( m_cmdnum, m_cmds );
+				R_BE_SetVrefArray( m_vrefnum, m_vrefs );
+				R_BE_SetTexcoordArray( m_tcnum, m_tcs );
+				R_BE_SetColorArray( m_colornum, m_colors );
+				R_BE_ProcessCMDBuffer();
+			}
+
+			R_BE_SetColorArray( 0, NULL );
+			R_BE_UnlockVertexArray();
+		}
+
+		if ( end == start )
+			break;
+		start = end;
+	}
+
+	// Reset depth so sky_mask and playable world geometry draw cleanly over the distant backdrop
+	glClearDepth( 0.0 );
+	glClear( GL_DEPTH_BUFFER_BIT );
+}
+
 void R_RenderSkyMasks( void )
 {
 	int		i;
@@ -2567,6 +2709,8 @@ void R_RenderView( void )
 //	glClear(GL_DEPTH_BUFFER_BIT);
 
 	R_RenderSkyBox();
+
+	R_RenderSkyMeshes();
 
 	R_RenderSkyMasks();
 

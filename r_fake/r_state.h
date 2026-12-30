@@ -129,5 +129,7 @@ extern int		r_meshtileshapenum;
 extern shape_t		*r_meshtileshapes[];
 extern int		r_skymaskshapenum;
 extern shape_t		*r_skymaskshapes[];
+extern int		r_skymeshshapenum;
+extern shape_t		*r_skymeshshapes[];
 
 #endif

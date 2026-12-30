@@ -58,18 +58,21 @@
 #define MAX_CSURF_SHAPES		( 1024 )
 #define MAX_MESHTILE_SHAPES		( 4096 )
 #define MAX_SKYMASK_SHAPES		( 2048 )
+#define MAX_SKYMESH_SHAPES		( 256 )
 
 int		r_sfaceshapenum;
 int		r_cfaceshapenum;
 int		r_csurfshapenum;
 int		r_meshtileshapenum;
 int		r_skymaskshapenum;
+int		r_skymeshshapenum;
 
 shape_t		*r_sfaceshapes[MAX_SFACE_SHAPES];
 shape_t		*r_cfaceshapes[MAX_CFACE_SHAPES];
 shape_t		*r_csurfshapes[MAX_CSURF_SHAPES];
 shape_t		*r_meshtileshapes[MAX_MESHTILE_SHAPES];
 shape_t		*r_skymaskshapes[MAX_SKYMASK_SHAPES];
+shape_t		*r_skymeshshapes[MAX_SKYMESH_SHAPES];
 
 
 /*
@@ -2476,6 +2479,7 @@ void R_SetupShapes( g_map_t *map )
 	r_sfaceshapenum = 0;
 	r_meshtileshapenum = 0;
 	r_skymaskshapenum = 0;
+	r_skymeshshapenum = 0;
 
 	shp = NULL;
 	shape_root = HManagerGetRootClass( map->shapehm );
@@ -2578,6 +2582,19 @@ void R_SetupShapes( g_map_t *map )
 			r_skymaskshapes[r_skymaskshapenum] = shp;
 			r_skymaskshapenum++;
 		}
+		else if ( !strcmp( pair->value, "sky_mesh" ) )
+		{
+			if ( r_skymeshshapenum >= MAX_SKYMESH_SHAPES )
+				__error( "reached MAX_SKYMESH_SHAPES\n" );
+
+			shp = R_SetupStaticMeshShape( shape, map );
+			if ( !shp )
+				continue;
+
+			shp->flags |= SHAPE_FLAGS_SKY_MESH;
+			r_skymeshshapes[r_skymeshshapenum] = shp;
+			r_skymeshshapenum++;
+		}
 		else
 		{
 			__error( "unkown tesselation methode in shape '%s'\n", shape->name );
@@ -2589,6 +2606,7 @@ void R_SetupShapes( g_map_t *map )
 	printf( " %d curved surface shapes\n", r_csurfshapenum );
 	printf( " %d meshtile shapes\n", r_meshtileshapenum );
 	printf( " %d sky mask shapes\n", r_skymaskshapenum );
+	printf( " %d sky mesh shapes\n", r_skymeshshapenum );
 }
 
 
@@ -2633,5 +2651,11 @@ void R_CleanUpAllShapes( void )
 	{
 		Shape_CleanUp( r_skymaskshapes[i] );
 		FREE( r_skymaskshapes[i] );
+	}
+
+	for ( i = 0; i < r_skymeshshapenum; i++ )
+	{
+		Shape_CleanUp( r_skymeshshapes[i] );
+		FREE( r_skymeshshapes[i] );
 	}
 }
