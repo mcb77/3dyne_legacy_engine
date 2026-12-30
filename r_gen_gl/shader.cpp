@@ -320,6 +320,10 @@ void	Shader_MgrRender( shader_mgr_t *mgr )
 	bool_t		draw_lightmap;
 	static sh_var_t	*var_drawtris = NULL;
 	static sh_var_t	*var_drawlightmap = NULL;
+	static sh_var_t	*var_gloom = NULL;
+	static sh_var_t	*var_gloom_dist = NULL;
+	fp_t		gloom_strength = 0.0f;
+	fp_t		gloom_dist = 900.0f;
 
 //	R_BE_ResetCounters();
 
@@ -331,6 +335,15 @@ void	Shader_MgrRender( shader_mgr_t *mgr )
 		var_drawtris = SHP_GetVar( "r_drawtris" );
 	if ( !var_drawlightmap )
 		var_drawlightmap = SHP_GetVar( "r_drawlightmap" );
+	if ( !var_gloom )
+		var_gloom = SHP_GetVar( "r_gloom" );
+	if ( !var_gloom_dist )
+		var_gloom_dist = SHP_GetVar( "r_gloom_dist" );
+
+	if ( var_gloom && var_gloom->fvalue > 0.0f )
+		gloom_strength = var_gloom->fvalue;
+	if ( var_gloom_dist && var_gloom_dist->fvalue > 1.0f )
+		gloom_dist = var_gloom_dist->fvalue;
 
 	if ( var_drawtris->ivalue == 1 )
 	{
@@ -454,14 +467,27 @@ void	Shader_MgrRender( shader_mgr_t *mgr )
 					R_BE_SetVrefArray( m_vrefnum, m_vrefs );
 					R_BE_SetTexcoordArray( m_tcnum, m_tcs );
 					
-				// hack: ambient color
-					glColor4ubv( layer->ambient_color );
+					// Apply Doom COLORMAP-style distance gloom on base/specular passes
+					// (never double-apply on multiplicative diffuse/detail passes)
+					if ( gloom_strength > 0.0f &&
+					     !( shader->ca->layers[i].glstate.sfactor == GL_ZERO &&
+					        shader->ca->layers[i].glstate.dfactor == GL_SRC_COLOR ) )
+					{
+						R_BE_SetDistanceGloom( gloom_strength, gloom_dist, layer->ambient_color );
+					}
+					else
+					{
+						R_BE_SetDistanceGloom( 0.0f, gloom_dist, layer->ambient_color );
+						glColor4ubv( layer->ambient_color );
+					}
 					
 					R_BE_ProcessCMDBuffer();	
 				}
 			}
 		}
 	}
+
+	R_BE_SetDistanceGloom( 0.0f, 900.0f, NULL );
 }
 
 /*

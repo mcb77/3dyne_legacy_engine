@@ -62,6 +62,10 @@ static vec3d_t	*be_colors;
 static int	be_texcoordnum;
 static vec2d_t	*be_texcoords;
 
+static fp_t	be_gloom_strength = 0.0f;
+static fp_t	be_gloom_dist = 900.0f;
+static fp_t	be_gloom_base[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+
 #define FIX_UNITS	( 1.0/16.0 )
 
 // extern declarations in r_count.h
@@ -275,6 +279,23 @@ void R_BE_SetTexcoordArray( int texcoordnum, vec2d_t texcoord_array[] )
 	be_texcoords = texcoord_array;
 }
 
+void R_BE_SetDistanceGloom( fp_t strength, fp_t dist, const unsigned char base_rgba[4] )
+{
+	be_gloom_strength = strength;
+	be_gloom_dist = ( dist > 1.0f ) ? dist : 1.0f;
+	if ( base_rgba )
+	{
+		be_gloom_base[0] = base_rgba[0] * (1.0f / 255.0f);
+		be_gloom_base[1] = base_rgba[1] * (1.0f / 255.0f);
+		be_gloom_base[2] = base_rgba[2] * (1.0f / 255.0f);
+		be_gloom_base[3] = base_rgba[3] * (1.0f / 255.0f);
+	}
+	else
+	{
+		be_gloom_base[0] = be_gloom_base[1] = be_gloom_base[2] = be_gloom_base[3] = 1.0f;
+	}
+}
+
 
 /*
   ==============================
@@ -399,11 +420,28 @@ void R_BE_ProcessCMDBuffer( void )
 			COUNT_INCR( count_be_num_begin );
 			for ( j = 0; j < num; j++, i++ )
 			{
+				int	vidx = be_vrefs[i];
 				if ( be_colors )
 					glColor3fv( be_colors[i] );
+				else if ( be_gloom_strength > 0.0f )
+				{
+					fp_t	eye_z = va[vidx][3] - 1.0f;
+					fp_t	t, fr, fg, fb;
+					if ( eye_z < 0.0f ) eye_z = 0.0f;
+					t = eye_z / be_gloom_dist;
+					if ( t > 1.0f ) t = 1.0f;
+					// Doom COLORMAP-style distance diminishing with subtle cold slate bias
+					fr = 1.0f - be_gloom_strength * t;
+					fg = 1.0f - be_gloom_strength * 0.94f * t;
+					fb = 1.0f - be_gloom_strength * 0.84f * t;
+					if ( fr < 0.08f ) fr = 0.08f;
+					if ( fg < 0.09f ) fg = 0.09f;
+					if ( fb < 0.11f ) fb = 0.11f;
+					glColor4f( be_gloom_base[0] * fr, be_gloom_base[1] * fg, be_gloom_base[2] * fb, be_gloom_base[3] );
+				}
 				if ( be_texcoords )
 					glTexCoord2fv( be_texcoords[i] );
-				glVertex4fv( va[be_vrefs[i]] );				
+				glVertex4fv( va[vidx] );				
 //				glArrayElement( i+be_vofs );
 			}
 			glEnd();			

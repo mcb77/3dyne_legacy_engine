@@ -669,6 +669,40 @@ void G_InitMap( g_map_t *map )
 	sprintf( path, "world/%s.d/fake", tmp->string );
 	SHV_Printf( "path: '%s'\n", path );
 
+	// Load per-map atmospheric settings (skybox, distance gloom) from ats.hobj sector
+	SHP_SetVar( "r_sky", "hollow2", 0 );
+	SHP_SetVar( "r_gloom", "0", 0 );
+	SHP_SetVar( "r_gloom_dist", "900", 0 );
+	{
+		char		ats_path[256];
+		tokenstream_t	*ats_ts;
+
+		sprintf( ats_path, "world/%s.d/ats.hobj", tmp->string );
+		ats_ts = BeginTokenStream( ats_path );
+		if ( ats_ts )
+		{
+			hobj_t	*ats_root = ReadClass( ats_ts );
+			EndTokenStream( ats_ts );
+			if ( ats_root )
+			{
+				hobj_search_iterator_t	siter;
+				hobj_t			*sec;
+				InitClassSearchIterator( &siter, ats_root, "sector" );
+				if ( ( sec = SearchGetNextClass( &siter ) ) )
+				{
+					hpair_t	*p;
+					if ( ( p = FindHPair( sec, "sky" ) ) )
+						SHP_SetVar( "r_sky", p->value, 0 );
+					if ( ( p = FindHPair( sec, "gloom" ) ) )
+						SHP_SetVar( "r_gloom", p->value, 0 );
+					if ( ( p = FindHPair( sec, "gloom_dist" ) ) )
+						SHP_SetVar( "r_gloom_dist", p->value, 0 );
+				}
+				DeepDestroyClass( ats_root );
+			}
+		}
+	}
+
 //	SHV_Printf( "create new game map\n" );
 //	map = NEWTYPE( g_map_t );
 

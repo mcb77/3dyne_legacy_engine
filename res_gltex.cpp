@@ -69,9 +69,9 @@ static res_gltex_param_map_t	tex_param_map[] = { { "mag_linear", GL_TEXTURE_MAG_
 						    { "min_linear_mipmap_nearest", GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_NEAREST },
 						    { "min_nearest_mipmap_linear", GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_LINEAR },
 						    { "min_linear_mipmap_linear", GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR },
-						    { "wrap_s_clamp", GL_TEXTURE_WRAP_S, GL_CLAMP },
+						    { "wrap_s_clamp", GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE },
 						    { "wrap_s_repeat", GL_TEXTURE_WRAP_S, GL_REPEAT },
-						    { "wrap_t_clamp", GL_TEXTURE_WRAP_T, GL_CLAMP },
+						    { "wrap_t_clamp", GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE },
 						    { "wrap_t_repeat", GL_TEXTURE_WRAP_T, GL_REPEAT },
 						    { NULL, GL_NONE, GL_NONE } };
 

@@ -55,6 +55,7 @@ void R_BE_SetCMDBuffer( int cmdnum, int cmd_buf[] );
 void R_BE_SetVrefArray( int vrefnum, int vref_array[] );
 void R_BE_SetColorArray( int colornum, vec3d_t color_array[] );
 void R_BE_SetTexcoordArray( int texcoordnum, vec2d_t texcoord_array[] );
+void R_BE_SetDistanceGloom( fp_t strength, fp_t dist, const unsigned char base_rgba[4] );
 
 void R_BE_ProcessCMDBuffer( void );
 

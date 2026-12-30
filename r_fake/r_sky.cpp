@@ -37,6 +37,7 @@
 #include "render.h"
 #include "r_interfaces.h"
 #include "interfaces.h"
+#include "sh_parser.h"
 
 extern matrix3_t	sky_matrix;
 
@@ -60,7 +61,9 @@ void R_RenderSkyBox( void )
 
 	static int skyobjs[6] = { -1, -1, -1, -1, -1, -1 };
 	static char skyparts[6][3] = { "lt", "ft", "rt", "bk", "up", "dn" };
-	static char skyname[] = "hollow2";
+	static char loaded_sky[64] = "";
+	static sh_var_t *var_r_sky = NULL;
+	const char *want_sky = "hollow2";
 
 	static vec5d_t		skydef[6*4] =
 	{
@@ -127,13 +130,19 @@ void R_RenderSkyBox( void )
 
 
 	//
-	// init
+	// init / dynamic skybox switching via r_sky cvar
 	//
-	
+	if ( !var_r_sky )
+		var_r_sky = SHP_GetVar( "r_sky" );
+	if ( var_r_sky && var_r_sky->string[0] != '\0' )
+		want_sky = var_r_sky->string;
 
-	if ( skyobjs[0] == -1 )
+	if ( skyobjs[0] == -1 || strcmp( loaded_sky, want_sky ) != 0 )
 	{
-		printf( "R_RenderSkyBox: init ...\n" );
+		bool_t	ok = true;
+		int	newobjs[6];
+
+		printf( "R_RenderSkyBox: loading sky '%s' ...\n", want_sky );
 
 		for ( i = 0; i < 6; i++ )
 		{
@@ -141,17 +150,45 @@ void R_RenderSkyBox( void )
 			g_resource_t	*res;
 			res_gltex_cache_t	*cache;
 
-			sprintf( str, "gltex.sky.%s.%s", skyname, skyparts[i] );
+			sprintf( str, "gltex.sky.%s.%s", want_sky, skyparts[i] );
 
 			res = G_ResourceSearch( g_rs, str );
-			if ( !res )
+			if ( !res || !res->res_cache )
 			{
-				__error( "can't get resource '%s'\n", str );
+				printf( "R_RenderSkyBox: warning: missing '%s', falling back to hollow2\n", str );
+				ok = false;
+				break;
 			}
 
 			cache = (res_gltex_cache_t *) res->res_cache;
+			newobjs[i] = cache->texobj;
+		}
 
-			skyobjs[i] = cache->texobj;
+		if ( !ok && strcmp( want_sky, "hollow2" ) != 0 )
+		{
+			want_sky = "hollow2";
+			ok = true;
+			for ( i = 0; i < 6; i++ )
+			{
+				char	str[256];
+				g_resource_t	*res;
+				res_gltex_cache_t	*cache;
+
+				sprintf( str, "gltex.sky.hollow2.%s", skyparts[i] );
+				res = G_ResourceSearch( g_rs, str );
+				if ( !res || !res->res_cache )
+					__error( "can't get resource '%s'\n", str );
+				cache = (res_gltex_cache_t *) res->res_cache;
+				newobjs[i] = cache->texobj;
+			}
+		}
+
+		if ( ok )
+		{
+			for ( i = 0; i < 6; i++ )
+				skyobjs[i] = newobjs[i];
+			strncpy( loaded_sky, want_sky, sizeof( loaded_sky ) - 1 );
+			loaded_sky[sizeof( loaded_sky ) - 1] = '\0';
 		}
 	}
 
